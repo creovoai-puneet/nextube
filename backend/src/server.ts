@@ -194,32 +194,237 @@ function sanitizeHandle(input: string): string {
   return input.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 28) || `user${Math.floor(Math.random() * 99999)}`;
 }
 
-const INVITE_TEMPLATES: Record<string, { subject: string; body: (name: string, ref: string) => string }> = {
+const INVITE_TEMPLATES: Record<string, { subject: string; body: (name: string, ref: string, url?: string) => string }> = {
   en: {
     subject: 'Invitation to join NEXTUBE — Your Videos. Your World.',
-    body: (n, r) => `Hi ${n}, we invite you to launch your channel on NEXTUBE (70% proposed ad share, 80% memberships & Super Thanks). Join via referral ${r}. Reply UNSUBSCRIBE to opt out.`,
+    body: (n, r, u) => `Hi ${n}, we invite you to launch your channel on NEXTUBE (70% proposed ad share, 80% memberships & Super Thanks). Join via referral ${r}${u ? ` (${u})` : ''}. Reply UNSUBSCRIBE to opt out.`,
   },
   hi: {
     subject: 'NEXTUBE से जुड़ने का निमंत्रण — Your Videos. Your World.',
-    body: (n, r) => `नमस्ते ${n}, NEXTUBE पर अपना चैनल शुरू करें। रेफ़रल कोड: ${r}। सदस्यता छोड़ने हेतु UNSUBSCRIBE करें।`,
+    body: (n, r, u) => `नमस्ते ${n}, NEXTUBE पर अपना चैनल शुरू करें। रेफ़रल कोड: ${r}${u ? ` (${u})` : ''}। सदस्यता छोड़ने हेतु UNSUBSCRIBE करें।`,
   },
   es: {
     subject: 'Invitación a NEXTUBE — Tus Videos. Tu Mundo.',
-    body: (n, r) => `Hola ${n}, te invitamos a crear tu canal en NEXTUBE. Código: ${r}. Responde UNSUBSCRIBE para darte de baja.`,
+    body: (n, r, u) => `Hola ${n}, te invitamos a crear tu canal en NEXTUBE. Código: ${r}${u ? ` (${u})` : ''}. Responde UNSUBSCRIBE para darte de baja.`,
   },
   fr: {
     subject: 'Invitation à rejoindre NEXTUBE — Vos Vidéos. Votre Monde.',
-    body: (n, r) => `Bonjour ${n}, lancez votre chaîne sur NEXTUBE. Code: ${r}. Répondez UNSUBSCRIBE pour vous désinscrire.`,
+    body: (n, r, u) => `Bonjour ${n}, lancez votre chaîne sur NEXTUBE. Code: ${r}${u ? ` (${u})` : ''}. Répondez UNSUBSCRIBE pour vous désinscrire.`,
   },
   de: {
     subject: 'Einladung zu NEXTUBE — Deine Videos. Deine Welt.',
-    body: (n, r) => `Hallo ${n}, starte deinen Kanal auf NEXTUBE. Code: ${r}. Antworte UNSUBSCRIBE zum Abmelden.`,
+    body: (n, r, u) => `Hallo ${n}, starte deinen Kanal auf NEXTUBE. Code: ${r}${u ? ` (${u})` : ''}. Antworte UNSUBSCRIBE zum Abmelden.`,
   },
   ja: {
     subject: 'NEXTUBEへのご招待 — あなたの動画、あなたの世界。',
-    body: (n, r) => `${n}様、NEXTUBEでチャンネルを開設しませんか。紹介コード: ${r}。配信停止はUNSUBSCRIBEと返信してください。`,
+    body: (n, r, u) => `${n}様、NEXTUBEでチャンネルを開設しませんか。紹介コード: ${r}${u ? ` (${u})` : ''}。配信停止はUNSUBSCRIBEと返信してください。`,
   },
 };
+
+const PUBLIC_WEB_URL = (process.env.PUBLIC_WEB_URL || 'https://creovoai-puneet.github.io/nextube/').replace(/\/+$/, '');
+const EMAIL_PROVIDER = (process.env.EMAIL_PROVIDER || 'resend').toLowerCase();
+
+function getProviderReadiness() {
+  const emailConfigured = Boolean(ENABLE_PAID_SERVICES && process.env.EMAIL_API_KEY && process.env.EMAIL_FROM_ADDRESS);
+  const whatsappConfigured = Boolean(ENABLE_PAID_SERVICES && process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
+  return {
+    paidServicesEnabled: ENABLE_PAID_SERVICES,
+    publicWebUrl: `${PUBLIC_WEB_URL}/`,
+    email: {
+      configured: emailConfigured,
+      status: emailConfigured ? 'configured' : 'awaiting_provider',
+      provider: EMAIL_PROVIDER === 'brevo' ? 'brevo' : 'resend',
+      apiKeyPresent: Boolean(process.env.EMAIL_API_KEY),
+      fromConfigured: Boolean(process.env.EMAIL_FROM_ADDRESS),
+    },
+    whatsapp: {
+      configured: whatsappConfigured,
+      status: whatsappConfigured ? 'configured' : 'awaiting_provider',
+      accessTokenPresent: Boolean(process.env.WHATSAPP_ACCESS_TOKEN),
+      phoneIdConfigured: Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID),
+    },
+  };
+}
+
+async function sendEmailViaProvider(opts: { to: string; subject: string; text: string }): Promise<{
+  status: 'awaiting_provider' | 'sent' | 'failed';
+  providerMessageId?: string;
+  error?: string;
+}> {
+  const readiness = getProviderReadiness();
+  if (!readiness.email.configured) {
+    return { status: 'awaiting_provider' };
+  }
+  const apiKey = process.env.EMAIL_API_KEY as string;
+  const fromAddress = process.env.EMAIL_FROM_ADDRESS as string;
+  try {
+    if (EMAIL_PROVIDER === 'brevo') {
+      const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'api-key': apiKey },
+        body: JSON.stringify({
+          sender: { name: 'NEXTUBE', email: fromAddress },
+          to: [{ email: opts.to }],
+          subject: opts.subject,
+          textContent: opts.text,
+        }),
+      });
+      const json: any = await resp.json().catch(() => ({}));
+      if (!resp.ok) return { status: 'failed', error: json.message || `Brevo HTTP ${resp.status}` };
+      return { status: 'sent', providerMessageId: String(json.messageId || '') };
+    }
+    const resp = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        from: fromAddress,
+        to: [opts.to],
+        subject: opts.subject,
+        text: opts.text,
+      }),
+    });
+    const json: any = await resp.json().catch(() => ({}));
+    if (!resp.ok) return { status: 'failed', error: json.message || `Resend HTTP ${resp.status}` };
+    return { status: 'sent', providerMessageId: String(json.id || '') };
+  } catch (err: any) {
+    return { status: 'failed', error: err?.message || 'Email provider request failed' };
+  }
+}
+
+async function sendWhatsAppViaProvider(opts: { to: string; body: string }): Promise<{
+  status: 'awaiting_provider' | 'sent' | 'failed';
+  providerMessageId?: string;
+  error?: string;
+}> {
+  const readiness = getProviderReadiness();
+  if (!readiness.whatsapp.configured) {
+    return { status: 'awaiting_provider' };
+  }
+  const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID as string;
+  const token = process.env.WHATSAPP_ACCESS_TOKEN as string;
+  const recipient = opts.to.replace(/[^\d]/g, '');
+  if (!recipient) return { status: 'failed', error: 'Invalid WhatsApp phone number' };
+  try {
+    const resp = await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(phoneId)}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: recipient,
+        type: 'text',
+        text: { preview_url: true, body: opts.body },
+      }),
+    });
+    const json: any = await resp.json().catch(() => ({}));
+    if (!resp.ok) return { status: 'failed', error: json?.error?.message || `WhatsApp HTTP ${resp.status}` };
+    return { status: 'sent', providerMessageId: String(json?.messages?.[0]?.id || '') };
+  } catch (err: any) {
+    return { status: 'failed', error: err?.message || 'WhatsApp provider request failed' };
+  }
+}
+
+async function createCandidateAndInvite(
+  actorUserId: string,
+  input: any,
+  ip: string,
+): Promise<{
+  ok: true;
+  candidateId: string;
+  invitationId: string;
+  referralCode: string;
+  referralUrl: string;
+  channel: 'email' | 'whatsapp' | 'referral';
+  deliveryStatus: string;
+  providerMessageId?: string;
+  providerError?: string;
+} | { ok: false; status: number; code: string; error: string }> {
+  const handle = String(input.handle || '').trim();
+  const platform = String(input.platform || 'youtube').trim().toLowerCase() || 'youtube';
+  const displayName = String(input.displayName || handle).trim();
+  const country = String(input.country || 'IN').trim().toUpperCase().slice(0, 4) || 'IN';
+  const language = INVITE_TEMPLATES[String(input.language || '').toLowerCase()] ? String(input.language).toLowerCase() : 'en';
+  const contactEmail = input.publicContactEmail ? String(input.publicContactEmail).trim().toLowerCase() : null;
+  const whatsappOptInNumber = input.whatsappOptInNumber ? String(input.whatsappOptInNumber).trim() : null;
+  const consentVerified = input.consentVerified === true;
+  const requestedChannel = String(input.channel || (whatsappOptInNumber && !contactEmail ? 'whatsapp' : 'email')).toLowerCase();
+  const channel: 'email' | 'whatsapp' | 'referral' =
+    requestedChannel === 'whatsapp' || requestedChannel === 'referral' ? requestedChannel : 'email';
+
+  if (!handle || !consentVerified) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'consent_required',
+      error: 'Public handle and explicit consentVerified=true are required. Unsolicited bulk outreach is blocked.',
+    };
+  }
+  if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
+    return { ok: false, status: 400, code: 'invalid_email', error: `Invalid email address: ${contactEmail}` };
+  }
+  if (contactEmail && db.prepare('SELECT id FROM unsubscribe_list WHERE contact_value = ?').get(contactEmail)) {
+    return { ok: false, status: 409, code: 'unsubscribed', error: 'Contact is on the unsubscribe list.' };
+  }
+  if (whatsappOptInNumber && db.prepare('SELECT id FROM unsubscribe_list WHERE contact_value = ?').get(whatsappOptInNumber.toLowerCase())) {
+    return { ok: false, status: 409, code: 'unsubscribed', error: 'WhatsApp contact is on the unsubscribe list.' };
+  }
+  if (db.prepare('SELECT id FROM recruitment_candidates WHERE platform = ? AND handle = ?').get(platform, handle)) {
+    return { ok: false, status: 409, code: 'duplicate', error: 'Duplicate candidate prevented.' };
+  }
+  if (contactEmail && db.prepare('SELECT id FROM recruitment_candidates WHERE public_contact_email = ?').get(contactEmail)) {
+    return { ok: false, status: 409, code: 'duplicate', error: 'Duplicate email candidate prevented.' };
+  }
+
+  const candId = uid('cnd');
+  const refCode = `NXT-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const referralUrl = `${PUBLIC_WEB_URL}/?ref=${encodeURIComponent(refCode)}`;
+  const tpl = INVITE_TEMPLATES[language];
+  const messageBody = tpl.body(displayName, refCode, referralUrl);
+  const readiness = getProviderReadiness();
+
+  let deliveryStatus: 'queued' | 'awaiting_provider' | 'sent' | 'failed' = 'awaiting_provider';
+  let providerMessageId: string | undefined;
+  let providerError: string | undefined;
+
+  if (channel === 'whatsapp') {
+    if (readiness.whatsapp.configured && whatsappOptInNumber) {
+      if (input.sendNow === true) {
+        const sent = await sendWhatsAppViaProvider({ to: whatsappOptInNumber, body: messageBody });
+        deliveryStatus = sent.status;
+        providerMessageId = sent.providerMessageId;
+        providerError = sent.error;
+      } else {
+        deliveryStatus = 'queued';
+      }
+    }
+  } else if (channel === 'email') {
+    if (ENABLE_PAID_SERVICES && process.env.EMAIL_API_KEY) {
+      if (input.sendNow === true && contactEmail && readiness.email.configured) {
+        const sent = await sendEmailViaProvider({ to: contactEmail, subject: tpl.subject, text: messageBody });
+        deliveryStatus = sent.status;
+        providerMessageId = sent.providerMessageId;
+        providerError = sent.error;
+      } else {
+        deliveryStatus = 'queued';
+      }
+    }
+  }
+
+  const candidateStatus = deliveryStatus === 'sent' ? 'invited' : deliveryStatus === 'failed' ? 'bounced' : deliveryStatus;
+
+  db.prepare(
+    `INSERT INTO recruitment_candidates (id, handle, platform, display_name, country, language, category, public_contact_email, whatsapp_opt_in_number, score, consent_verified, status, referral_code)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+  ).run(candId, handle, platform, displayName, country, language, String(input.category || 'General'), contactEmail, whatsappOptInNumber, Number(input.score || 75), candidateStatus, refCode);
+
+  const invId = uid('inv');
+  db.prepare(
+    `INSERT INTO creator_invitations (id, candidate_id, channel, language, template_subject, template_body, delivery_status, provider_message_id, sent_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(invId, candId, channel, language, tpl.subject, messageBody, deliveryStatus, providerMessageId || null, deliveryStatus === 'sent' ? new Date().toISOString() : null);
+
+  audit(actorUserId, 'recruitment_invite_created', 'recruitment_candidate', candId, { channel, deliveryStatus, country, language }, ip);
+  return { ok: true, candidateId: candId, invitationId: invId, referralCode: refCode, referralUrl, channel, deliveryStatus, providerMessageId, providerError };
+}
 
 function computeEligibility(userId: string) {
   const channel = db.prepare('SELECT id, subscriber_count FROM channels WHERE owner_user_id = ?').get(userId) as any;
@@ -857,53 +1062,106 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 21. AI Recruitment Agent & Unsubscribe
+    if (method === 'GET' && pathname === '/api/recruitment/providers') {
+      const user = getAuthUser(req);
+      if (!isAdminUser(user)) return sendJson(res, 403, { error: 'Admin access required.' });
+      const settings = getSetting('recruitment', DEFAULT_SETTINGS.recruitment);
+      return sendJson(res, 200, { ...getProviderReadiness(), dailyLimit: settings?.daily_limit ?? 50 });
+    }
+
     if (method === 'GET' && pathname === '/api/recruitment/candidates') {
       const user = getAuthUser(req);
       if (!isAdminUser(user)) return sendJson(res, 403, { error: 'Admin access required.' });
-      const candidates = db.prepare('SELECT * FROM recruitment_candidates ORDER BY score DESC, created_at DESC LIMIT 100').all();
-      const invitations = db.prepare('SELECT * FROM creator_invitations ORDER BY created_at DESC LIMIT 100').all();
-      return sendJson(res, 200, { candidates, invitations, settings: getSetting('recruitment', DEFAULT_SETTINGS.recruitment) });
+      const candidates = db.prepare('SELECT * FROM recruitment_candidates ORDER BY score DESC, created_at DESC LIMIT 200').all();
+      const invitations = db.prepare('SELECT * FROM creator_invitations ORDER BY created_at DESC LIMIT 200').all();
+      return sendJson(res, 200, {
+        candidates,
+        invitations,
+        providers: getProviderReadiness(),
+        settings: getSetting('recruitment', DEFAULT_SETTINGS.recruitment),
+      });
     }
 
     if (method === 'POST' && pathname === '/api/recruitment/invite') {
       const user = getAuthUser(req);
       if (!isAdminUser(user)) return sendJson(res, 403, { error: 'Admin access required.' });
       const body = await parseJsonBody(req);
-      const handle = String(body.handle || '').trim();
-      const platform = String(body.platform || 'youtube').trim();
-      const displayName = String(body.displayName || handle).trim();
-      const country = String(body.country || 'IN').toUpperCase();
-      const language = INVITE_TEMPLATES[body.language] ? body.language : 'en';
-      const contactEmail = body.publicContactEmail ? String(body.publicContactEmail).trim().toLowerCase() : null;
-      const consentVerified = body.consentVerified === true;
+      const outcome = await createCandidateAndInvite(user.id, body, ip);
+      if (!outcome.ok) return sendJson(res, outcome.status, { error: outcome.error, code: outcome.code });
+      return sendJson(res, 201, {
+        candidateId: outcome.candidateId,
+        invitationId: outcome.invitationId,
+        referralCode: outcome.referralCode,
+        referralUrl: outcome.referralUrl,
+        channel: outcome.channel,
+        deliveryStatus: outcome.deliveryStatus,
+        providerMessageId: outcome.providerMessageId,
+        providerError: outcome.providerError,
+      });
+    }
 
-      if (!handle || !consentVerified) {
-        return sendJson(res, 400, { error: 'Public handle and explicit consentVerified=true are required. Unsolicited bulk outreach is blocked.' });
+    if (method === 'POST' && pathname === '/api/recruitment/invite-batch') {
+      const user = getAuthUser(req);
+      if (!isAdminUser(user)) return sendJson(res, 403, { error: 'Admin access required.' });
+      const body = await parseJsonBody(req);
+      const rows = Array.isArray(body.candidates) ? body.candidates : [];
+      const batchConsent = body.consentVerified === true;
+      const sendNow = body.sendNow === true;
+
+      if (!rows.length) return sendJson(res, 400, { error: 'Provide at least one candidate row.' });
+      if (rows.length > 200) return sendJson(res, 400, { error: 'Batch limit is 200 candidates per request.' });
+      if (!batchConsent && !rows.every((r: any) => r?.consentVerified === true)) {
+        return sendJson(res, 400, { error: 'Explicit consentVerified=true is required for batch invites. Unsolicited bulk outreach is blocked.' });
       }
-      if (contactEmail && db.prepare('SELECT id FROM unsubscribe_list WHERE contact_value = ?').get(contactEmail)) {
-        return sendJson(res, 409, { error: 'Contact is on the unsubscribe list.' });
+
+      const summary = {
+        total: rows.length,
+        created: 0,
+        sent: 0,
+        queued: 0,
+        awaitingProvider: 0,
+        duplicates: 0,
+        unsubscribed: 0,
+        invalid: 0,
+        failed: 0,
+      };
+      const results: any[] = [];
+
+      for (const row of rows) {
+        const outcome = await createCandidateAndInvite(
+          user.id,
+          { ...row, consentVerified: batchConsent || row?.consentVerified === true, sendNow },
+          ip,
+        );
+        if (outcome.ok) {
+          summary.created++;
+          if (outcome.deliveryStatus === 'sent') summary.sent++;
+          else if (outcome.deliveryStatus === 'queued') summary.queued++;
+          else if (outcome.deliveryStatus === 'failed') summary.failed++;
+          else summary.awaitingProvider++;
+          results.push({
+            handle: String(row?.handle || ''),
+            ok: true,
+            referralCode: outcome.referralCode,
+            deliveryStatus: outcome.deliveryStatus,
+            channel: outcome.channel,
+            providerError: outcome.providerError,
+          });
+        } else {
+          if (outcome.code === 'duplicate') summary.duplicates++;
+          else if (outcome.code === 'unsubscribed') summary.unsubscribed++;
+          else summary.invalid++;
+          results.push({
+            handle: String(row?.handle || ''),
+            ok: false,
+            code: outcome.code,
+            error: outcome.error,
+          });
+        }
       }
-      if (db.prepare('SELECT id FROM recruitment_candidates WHERE platform = ? AND handle = ?').get(platform, handle)) {
-        return sendJson(res, 409, { error: 'Duplicate candidate prevented.' });
-      }
 
-      const candId = uid('cnd');
-      const refCode = `NXT-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-      const tpl = INVITE_TEMPLATES[language];
-      const deliveryStatus = ENABLE_PAID_SERVICES && process.env.EMAIL_API_KEY ? 'queued' : 'awaiting_provider';
-
-      db.prepare(
-        `INSERT INTO recruitment_candidates (id, handle, platform, display_name, country, language, category, public_contact_email, score, consent_verified, status, referral_code)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-      ).run(candId, handle, platform, displayName, country, language, String(body.category || 'General'), contactEmail, Number(body.score || 75), deliveryStatus, refCode);
-
-      const invId = uid('inv');
-      db.prepare(
-        'INSERT INTO creator_invitations (id, candidate_id, channel, language, template_subject, template_body, delivery_status) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      ).run(invId, candId, 'email', language, tpl.subject, tpl.body(displayName, refCode), deliveryStatus);
-
-      audit(user.id, 'recruitment_invite_created', 'recruitment_candidate', candId, { deliveryStatus, country, language }, ip);
-      return sendJson(res, 201, { candidateId: candId, invitationId: invId, referralCode: refCode, deliveryStatus });
+      audit(user.id, 'recruitment_batch_invite_created', 'recruitment_batch', null, summary, ip);
+      return sendJson(res, 200, { summary, results });
     }
 
     if (method === 'POST' && pathname === '/api/unsubscribe') {

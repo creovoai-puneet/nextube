@@ -7,17 +7,19 @@ export function AuthPage({
   ownerBootstrapped,
   backendOnline,
   lang,
+  referralCode,
   onBackendChanged,
   onSuccess,
 }: {
   ownerBootstrapped: boolean;
   backendOnline: boolean;
   lang: Lang;
+  referralCode?: string;
   onBackendChanged: () => void | Promise<void>;
   onSuccess: () => void;
 }) {
   const t = DICT[lang];
-  const [mode, setMode] = useState<'login' | 'viewer' | 'creator' | 'owner'>('login');
+  const [mode, setMode] = useState<'login' | 'viewer' | 'creator' | 'owner'>(referralCode ? 'creator' : 'login');
   const [form, setForm] = useState({ email: '', password: '', displayName: '', channelName: '', country: 'IN', language: 'en', acceptedTerms: true });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -42,7 +44,10 @@ export function AuthPage({
       } else if (mode === 'owner') {
         res = await api('/auth/bootstrap-owner', { method: 'POST', body: JSON.stringify(form) });
       } else {
-        res = await api('/auth/register', { method: 'POST', body: JSON.stringify({ ...form, accountType: mode }) });
+        res = await api('/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({ ...form, accountType: mode, referralCode: referralCode || undefined }),
+        });
       }
       setToken(res.token);
       onSuccess();
@@ -75,6 +80,11 @@ export function AuthPage({
               <button type="button" className={`chip ${mode === 'owner' ? 'active' : ''}`} onClick={() => switchMode('owner')}>{t.authOwnerSetup}</button>
             )}
           </div>
+          {referralCode && (
+            <div className="alert ok">
+              Invited via referral code: <strong><code>{referralCode}</code></strong>
+            </div>
+          )}
           {!backendOnline && (
             <div className="alert warn">{t.authStaticWarning}</div>
           )}

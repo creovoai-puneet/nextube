@@ -207,3 +207,68 @@ test('8. Payment webhook rejects forged signatures and accepts valid HMAC-SHA256
   assert.equal(good.status, 200);
   assert.equal((await good.json()).verified, true);
 });
+
+test('9. Batch recruitment invites enforce consent and handle duplicates, unsubscribed, and invalid rows', async () => {
+  const denied = await fetch(`${BASE}/api/recruitment/invite-batch`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ consentVerified: false, candidates: [{ handle: 'batch_one', platform: 'instagram' }] }),
+  });
+  assert.equal(denied.status, 400);
+
+  const batch = await fetch(`${BASE}/api/recruitment/invite-batch`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({
+      consentVerified: true,
+      candidates: [
+        { handle: 'batch_one', platform: 'instagram', displayName: 'Batch One', country: 'IN', language: 'hi', publicContactEmail: 'batch1@example.com' },
+        { handle: 'batch_wa', platform: 'youtube', displayName: 'Batch WA', country: 'IN', language: 'en', whatsappOptInNumber: '+919999900001', channel: 'whatsapp' },
+        { handle: 'creator_in', platform: 'youtube', displayName: 'Dup Creator' },
+        { handle: 'unsub_user', platform: 'youtube', publicContactEmail: 'c@example.com' },
+        { handle: 'bad_email', platform: 'tiktok', publicContactEmail: 'not-an-email' },
+      ],
+    }),
+  });
+  assert.equal(batch.status, 200);
+  const data = await batch.json();
+  assert.equal(data.summary.total, 5);
+  assert.equal(data.summary.created, 2);
+  assert.equal(data.summary.awaitingProvider, 2);
+  assert.equal(data.summary.duplicates, 1);
+  assert.equal(data.summary.unsubscribed, 1);
+  assert.equal(data.summary.invalid, 1);
+
+  const createdRef = data.results.find((r) => r.handle === 'batch_one')?.referralCode;
+  assert.ok(createdRef && createdRef.startsWith('NXT-'));
+
+  const reg = await fetch(`${BASE}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: 'referred@example.com',
+      password: 'Password123!',
+      displayName: 'Referred Creator',
+      channelName: 'Referred Channel',
+      accountType: 'creator',
+      referralCode: createdRef,
+      acceptedTerms: true,
+    }),
+  });
+  assert.equal(reg.status, 201);
+});
+
+test('10. Provider readiness endpoint returns safe non-secret status and requires admin', async () => {
+  const unauth = await fetch(`${BASE}/api/recruitment/providers`);
+  assert.equal(unauth.status, 403);
+
+  const res = await fetch(`${BASE}/api/recruitment/providers`, {
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  });
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.paidServicesEnabled, false);
+  assert.equal(data.email.status, 'awaiting_provider');
+  assert.equal(data.whatsapp.status, 'awaiting_provider');
+});
+

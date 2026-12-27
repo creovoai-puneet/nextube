@@ -4,7 +4,7 @@ export const DICT: Record<Lang, Record<string, string>> = {
   en: {
     home: 'Home', trending: 'Trending', shorts: 'Shorts', library: 'Library',
     studio: 'Creator Studio', advertiser: 'Advertiser Portal', premium: 'Premium',
-    admin: 'Owner Admin', about: 'About', contact: 'Contact / Unsubscribe', legal: 'Legal Policies',
+    admin: 'Owner Admin', invite: 'Invite Creators', about: 'About', contact: 'Contact / Unsubscribe', legal: 'Legal Policies',
     signin: 'Sign In', signout: 'Sign Out', search: 'Search videos, channels, tags...',
     searchLabel: 'Search', menuLabel: 'Menu', closeMenu: 'Close menu',
     joinCreator: 'Join as Creator', heroTitle: 'Your Videos. Your World.',
@@ -35,7 +35,7 @@ export const DICT: Record<Lang, Record<string, string>> = {
   hi: {
     home: 'होम', trending: 'ट्रेंडिंग', shorts: 'शॉर्ट्स', library: 'लाइब्रेरी',
     studio: 'क्रिएटर स्टूडियो', advertiser: 'विज्ञापन पोर्टल', premium: 'प्रीमियम',
-    admin: 'ओनर एडमिन', about: 'हमारे बारे में', contact: 'संपर्क / अनसब्सक्राइब', legal: 'कानूनी नीतियां',
+    admin: 'ओनर एडमिन', invite: 'क्रिएटर आमंत्रित करें', about: 'हमारे बारे में', contact: 'संपर्क / अनसब्सक्राइब', legal: 'कानूनी नीतियां',
     signin: 'साइन इन', signout: 'साइन आउट', search: 'वीडियो, चैनल, टैग खोजें...',
     searchLabel: 'खोजें', menuLabel: 'मेनू', closeMenu: 'मेनू बंद करें',
     joinCreator: 'क्रिएटर बनें', heroTitle: 'आपके वीडियो। आपकी दुनिया।',
@@ -66,7 +66,7 @@ export const DICT: Record<Lang, Record<string, string>> = {
   es: {
     home: 'Inicio', trending: 'Tendencias', shorts: 'Shorts', library: 'Biblioteca',
     studio: 'Estudio Creador', advertiser: 'Portal Anunciantes', premium: 'Premium',
-    admin: 'Panel Propietario', about: 'Acerca de', contact: 'Contacto / Baja', legal: 'Políticas Legales',
+    admin: 'Panel Propietario', invite: 'Invitar Creadores', about: 'Acerca de', contact: 'Contacto / Baja', legal: 'Políticas Legales',
     signin: 'Iniciar Sesión', signout: 'Salir', search: 'Buscar videos, canales, etiquetas...',
     searchLabel: 'Buscar', menuLabel: 'Menú', closeMenu: 'Cerrar menú',
     joinCreator: 'Únete como Creador', heroTitle: 'Tus Videos. Tu Mundo.',

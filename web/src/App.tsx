@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Home, Flame, Film, Library, Video, Megaphone, Crown, ShieldCheck,
-  Info, Mail, FileText, Search, Sun, Moon, Menu, X, Globe, LogOut, UserCheck,
+  Info, Mail, FileText, Search, Sun, Moon, Menu, X, Globe, LogOut, UserCheck, Share2,
 } from 'lucide-react';
 import { api, getToken, isStaticPreviewHost, setToken } from './lib/api';
 import { DICT, type Lang } from './i18n/strings';
@@ -11,17 +11,28 @@ import { ShortsPage } from './pages/ShortsPage';
 import { AuthPage } from './pages/AuthPage';
 import { CreatorStudioPage } from './pages/CreatorStudioPage';
 import { AdminPage } from './pages/AdminPage';
+import { InviteCreatorsPage } from './pages/InviteCreatorsPage';
 import { AdvertiserPage, PremiumPage, AboutPage, ContactUnsubscribePage, LegalPage } from './pages/InfoAndLegalPages';
 
 type Route =
   | 'home' | 'trending' | 'shorts' | 'library' | 'studio'
-  | 'advertiser' | 'premium' | 'admin' | 'auth' | 'watch' | 'channel'
+  | 'advertiser' | 'premium' | 'admin' | 'invite' | 'auth' | 'watch' | 'channel'
   | 'about' | 'contact' | 'legal' | 'search';
 
 const CATEGORIES = ['All', 'Technology', 'Education', 'Music', 'Gaming', 'News', 'Sports', 'General'];
 
 export default function App() {
   const [route, setRoute] = useState<Route>('home');
+  const [referralCode, setReferralCode] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    const fromUrl = new URLSearchParams(window.location.search).get('ref') || '';
+    if (fromUrl.trim()) {
+      const clean = fromUrl.trim().toUpperCase().slice(0, 32);
+      sessionStorage.setItem('nextube_ref_code', clean);
+      return clean;
+    }
+    return sessionStorage.getItem('nextube_ref_code') || '';
+  });
   const [activeVideoId, setActiveVideoId] = useState('');
   const [activeChannel, setActiveChannel] = useState<any>(null);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
@@ -41,6 +52,12 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('ref')) {
+      setRoute('auth');
+    }
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -121,6 +138,7 @@ export default function App() {
     { r: 'shorts', label: t.shorts, icon: Film },
     { r: 'library', label: t.library, icon: Library },
     { r: 'studio', label: t.studio, icon: Video },
+    { r: 'invite', label: t.invite, icon: Share2 },
     { r: 'advertiser', label: t.advertiser, icon: Megaphone },
     { r: 'premium', label: t.premium, icon: Crown },
     { r: 'admin', label: t.admin, icon: ShieldCheck },
@@ -267,13 +285,20 @@ export default function App() {
               <div className="card"><h3>{t.library}</h3><button className="btn btn-primary" onClick={() => nav('auth')}>{t.signInLibrary}</button></div>
             )
           )}
+          {route === 'invite' && <InviteCreatorsPage user={user} lang={lang} />}
           {route === 'auth' && (
             <AuthPage
               ownerBootstrapped={Boolean(health?.ownerBootstrapped)}
               backendOnline={backendOnline}
               lang={lang}
+              referralCode={referralCode}
               onBackendChanged={refreshSession}
-              onSuccess={async () => { await refreshSession(); nav('studio'); }}
+              onSuccess={async () => {
+                sessionStorage.removeItem('nextube_ref_code');
+                setReferralCode('');
+                await refreshSession();
+                nav('studio');
+              }}
             />
           )}
           {route === 'studio' && <CreatorStudioPage user={user} onRequireAuth={() => nav('auth')} onOpenVideo={openVideo} />}
