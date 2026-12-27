@@ -32,6 +32,7 @@ jobs:
         working-directory: web
         env:
           VITE_BASE: /nextube/
+          VITE_API_BASE: https://nextube-api.onrender.com/api
         run: npm run build
       - name: Upload Pages Artifact
         uses: actions/upload-pages-artifact@v3
