@@ -12,7 +12,7 @@ android {
     targetSdk = 35
     versionCode = 1
     versionName = "1.0.0"
-    buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8787/api\"")
+    buildConfigField("String", "API_BASE_URL", "\"https://nextube-api.onrender.com/api\"")
   }
   buildFeatures { compose = true; buildConfig = true }
   compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
