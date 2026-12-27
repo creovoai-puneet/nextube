@@ -4,8 +4,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 
+const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 18787;
 const BASE = `http://127.0.0.1:${PORT}`;
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nextube-test-'));
@@ -28,8 +30,8 @@ async function waitForHealth() {
 }
 
 test.before(async () => {
-  proc = spawn('node', ['--experimental-strip-types', 'src/server.ts'], {
-    cwd: '/home/antigravity/nextube/backend',
+  proc = spawn(process.execPath, ['--experimental-strip-types', 'src/server.ts'], {
+    cwd: BACKEND_DIR,
     env: { ...process.env, PORT: String(PORT), DB_PATH: dbPath, PAYMENT_WEBHOOK_SECRET: 'test-secret-123' },
     stdio: 'pipe',
   });
