@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { ThumbsUp, ThumbsDown, Bookmark, Flag, Bell, CheckCircle2 } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, apiUrl } from '../lib/api';
 
 export function WatchPage({ videoId, user, onOpenChannel, onRequireAuth }: {
   videoId: string; user: any; onOpenChannel: (h: string) => void; onRequireAuth: () => void;
 }) {
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState('');
+  const [actionErr, setActionErr] = useState('');
   const [comment, setComment] = useState('');
   const [speed, setSpeed] = useState(1);
   const [quality, setQuality] = useState('auto');
@@ -32,46 +33,62 @@ export function WatchPage({ videoId, user, onOpenChannel, onRequireAuth }: {
 
   const react = async (reaction: 1 | -1) => {
     if (!user) return onRequireAuth();
-    const res = await api(`/videos/${videoId}/reaction`, { method: 'POST', body: JSON.stringify({ reaction }) });
-    setData((d: any) => ({ ...d, video: { ...d.video, likes_count: res.likes, dislikes_count: res.dislikes } }));
+    setActionErr('');
+    try {
+      const res = await api(`/videos/${videoId}/reaction`, { method: 'POST', body: JSON.stringify({ reaction }) });
+      setData((d: any) => ({ ...d, video: { ...d.video, likes_count: res.likes, dislikes_count: res.dislikes } }));
+    } catch (e: any) { setActionErr(e?.message || 'Unable to save reaction.'); }
   };
 
   const subscribe = async () => {
     if (!user) return onRequireAuth();
-    const res = await api(`/channels/${video.channel_id}/subscribe`, { method: 'POST' });
-    setData((d: any) => ({ ...d, viewerState: { ...d.viewerState, subscribed: res.subscribed }, video: { ...d.video, subscriber_count: res.subscriber_count } }));
+    setActionErr('');
+    try {
+      const res = await api(`/channels/${video.channel_id}/subscribe`, { method: 'POST' });
+      setData((d: any) => ({ ...d, viewerState: { ...d.viewerState, subscribed: res.subscribed }, video: { ...d.video, subscriber_count: res.subscriber_count } }));
+    } catch (e: any) { setActionErr(e?.message || 'Unable to update subscription.'); }
   };
 
   const watchLater = async () => {
     if (!user) return onRequireAuth();
-    const res = await api('/library/watch-later', { method: 'POST', body: JSON.stringify({ videoId }) });
-    setNotice(res.saved ? 'Saved to Watch Later.' : 'Removed from Watch Later.');
+    setActionErr('');
+    try {
+      const res = await api('/library/watch-later', { method: 'POST', body: JSON.stringify({ videoId }) });
+      setNotice(res.saved ? 'Saved to Watch Later.' : 'Removed from Watch Later.');
+    } catch (e: any) { setActionErr(e?.message || 'Unable to update Watch Later.'); }
   };
 
   const submitComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return onRequireAuth();
     if (!comment.trim()) return;
-    await api(`/videos/${videoId}/comments`, { method: 'POST', body: JSON.stringify({ body: comment }) });
-    setComment('');
-    load();
+    setActionErr('');
+    try {
+      await api(`/videos/${videoId}/comments`, { method: 'POST', body: JSON.stringify({ body: comment }) });
+      setComment('');
+      load();
+    } catch (e: any) { setActionErr(e?.message || 'Unable to post comment.'); }
   };
 
   const submitReport = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api('/copyright-reports', {
-      method: 'POST',
-      body: JSON.stringify({ videoId, reporterEmail: reportForm.email, claimantName: reportForm.claimant, reason: reportForm.reason }),
-    });
-    setReportOpen(false);
-    setNotice('Copyright report submitted for human review.');
+    setActionErr('');
+    try {
+      await api('/copyright-reports', {
+        method: 'POST',
+        body: JSON.stringify({ videoId, reporterEmail: reportForm.email, claimantName: reportForm.claimant, reason: reportForm.reason }),
+      });
+      setReportOpen(false);
+      setNotice('Copyright report submitted for human review.');
+    } catch (e: any) { setActionErr(e?.message || 'Unable to submit report.'); }
   };
 
   return (
     <div>
       {notice && <div className="alert ok">{notice}</div>}
+      {actionErr && <div className="alert error">{actionErr}</div>}
       <div className="player-wrap">
-        <video ref={vidRef} controls src={`/api/videos/${video.id}/stream`} preload="metadata">
+        <video ref={vidRef} controls src={apiUrl(`/videos/${video.id}/stream`)} preload="metadata">
           {video.captions_vtt && <track kind="captions" label="CC" default />}
         </video>
       </div>

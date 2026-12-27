@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260">
+  <rect width="400" height="260" rx="20" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="2"/>
+  <rect x="110" y="54" width="180" height="112" rx="14" fill="#F4F4F5" stroke="#D4D4D8" stroke-width="2" stroke-dasharray="6 6"/>
+  <circle cx="200" cy="110" r="24" fill="#DC0A14" fill-opacity="0.14"/>
+  <polygon points="194,99 212,110 194,121" fill="#DC0A14"/>
+  <text x="200" y="200" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-weight="700" font-size="16" fill="#0B0B0D">No videos published yet</text>
+  <text x="200" y="224" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#52525B">Upload real content from Creator Studio to get started</text>
+</svg>

@@ -11,6 +11,7 @@ export function AdvertiserPage({ user, onRequireAuth }: { user: any; onRequireAu
   const [data, setData] = useState<any>({ campaigns: [] });
   const [form, setForm] = useState({ companyName: '', name: '', format: 'pre_roll', budgetCents: 10000 });
   const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
 
   const load = () => { if (user) api('/advertiser/campaigns').then(setData).catch(() => {}); };
   useEffect(() => { load(); }, [user]);
@@ -19,14 +20,20 @@ export function AdvertiserPage({ user, onRequireAuth }: { user: any; onRequireAu
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api('/advertiser/campaigns', { method: 'POST', body: JSON.stringify(form) });
-    setMsg('Campaign submitted for review (pending approval). No billing charged in zero-investment MVP.');
-    load();
+    setMsg(''); setErr('');
+    try {
+      await api('/advertiser/campaigns', { method: 'POST', body: JSON.stringify(form) });
+      setMsg('Campaign submitted for review (pending approval). No billing charged in zero-investment MVP.');
+      load();
+    } catch (e: any) {
+      setErr(e?.message || 'Failed to submit campaign.');
+    }
   };
 
   return (
     <div>
       {msg && <div className="alert ok">{msg}</div>}
+      {err && <div className="alert error">{err}</div>}
       <div className="card form-grid">
         <h2>Advertiser Portal</h2>
         <form className="form-grid" onSubmit={submit}>
@@ -86,19 +93,26 @@ export function AboutPage() {
 export function ContactUnsubscribePage() {
   const [contact, setContact] = useState('');
   const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = await api('/unsubscribe', { method: 'POST', body: JSON.stringify({ contact }) });
-    setMsg(r.message);
-    setContact('');
+    setMsg(''); setErr('');
+    try {
+      const r = await api('/unsubscribe', { method: 'POST', body: JSON.stringify({ contact }) });
+      setMsg(r.message);
+      setContact('');
+    } catch (e: any) {
+      setErr(e?.message || 'Unable to process unsubscribe request.');
+    }
   };
   return (
     <div className="card">
       <h2>Contact &amp; Unsubscribe</h2>
       {msg && <div className="alert ok">{msg}</div>}
+      {err && <div className="alert error">{err}</div>}
       <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Opt out of any future NEXTUBE creator recruitment invitations immediately.</p>
-      <form onSubmit={submit} style={{ display: 'flex', gap: 8, maxWidth: 460 }}>
-        <input style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg-elevated)', color: 'var(--text)' }} required placeholder="Email or phone number" value={contact} onChange={(e) => setContact(e.target.value)} />
+      <form className="inline-form" onSubmit={submit} style={{ maxWidth: 460 }}>
+        <input className="text-input" required placeholder="Email or phone number" value={contact} onChange={(e) => setContact(e.target.value)} />
         <button className="btn btn-primary" type="submit">Unsubscribe</button>
       </form>
     </div>

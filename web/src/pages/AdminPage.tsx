@@ -1,7 +1,18 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
+import { BackendConfigCard } from '../components/BackendConfigCard';
 
-export function AdminPage({ user, backendOnline, onRequireAuth }: { user: any; backendOnline: boolean; onRequireAuth: () => void }) {
+export function AdminPage({
+  user,
+  backendOnline,
+  onBackendChanged,
+  onRequireAuth,
+}: {
+  user: any;
+  backendOnline: boolean;
+  onBackendChanged: () => void | Promise<void>;
+  onRequireAuth: () => void;
+}) {
   const [ov, setOv] = useState<any>(null);
   const [rec, setRec] = useState<any>(null);
   const [err, setErr] = useState('');
@@ -12,24 +23,28 @@ export function AdminPage({ user, backendOnline, onRequireAuth }: { user: any; b
     try {
       const [o, r] = await Promise.all([api('/admin/overview'), api('/recruitment/candidates')]);
       setOv(o); setRec(r);
+      setErr('');
     } catch (e: any) { setErr(e.message); }
   };
-  useEffect(() => { if (user) load(); }, [user]);
+  useEffect(() => { if (user && backendOnline) load(); }, [user, backendOnline]);
 
-  if (!user || err) {
+  if (!user || err || !backendOnline) {
     return (
-      <div className="card">
-        <h2>Owner Admin Control Center</h2>
-        <div className="alert error">
-          {!backendOnline
-            ? 'No live backend API connected to this static preview (GitHub Pages hosts frontend only). Run backend/ locally (http://127.0.0.1:8787) or deploy backend/ and configure the API URL to enable Owner Sign-In.'
-            : (err || 'Owner / Super Admin authentication required. No public admin bypasses exist.')}
+      <div>
+        <div className="card">
+          <h2>Owner Admin Control Center</h2>
+          <div className={`alert ${backendOnline ? 'error' : 'warn'}`}>
+            {!backendOnline
+              ? 'No live backend API connected to this static preview (GitHub Pages hosts frontend only). Run backend/ locally (http://127.0.0.1:8787) or deploy backend/ and configure the API URL below to enable Owner Sign-In.'
+              : (err || 'Owner / Super Admin authentication required. No public admin bypasses exist.')}
+          </div>
+          {backendOnline && !user && (
+            <button className="btn btn-primary" onClick={onRequireAuth}>
+              Sign In / One-Time Owner Setup
+            </button>
+          )}
         </div>
-        {backendOnline && !user && (
-          <button className="btn btn-primary" onClick={onRequireAuth}>
-            Sign In / One-Time Owner Setup
-          </button>
-        )}
+        <BackendConfigCard backendOnline={backendOnline} onSaved={onBackendChanged} />
       </div>
     );
   }
@@ -107,6 +122,8 @@ export function AdminPage({ user, backendOnline, onRequireAuth }: { user: any; b
           </table>
         </div>
       </div>
+
+      <BackendConfigCard backendOnline={backendOnline} onSaved={onBackendChanged} />
     </div>
   );
 }

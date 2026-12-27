@@ -48,8 +48,13 @@ export function CreatorStudioPage({ user, onRequireAuth, onOpenVideo }: {
 
   const runAi = async () => {
     if (!aiTopic.trim()) return;
-    const out = await api('/ai/assistant', { method: 'POST', body: JSON.stringify({ topic: aiTopic, category: meta.category }) });
-    setAiOut(out);
+    setErr('');
+    try {
+      const out = await api('/ai/assistant', { method: 'POST', body: JSON.stringify({ topic: aiTopic, category: meta.category }) });
+      setAiOut(out);
+    } catch (e: any) {
+      setErr(e?.message || 'AI Assistant request failed.');
+    }
   };
 
   const applyMonetization = async () => {
