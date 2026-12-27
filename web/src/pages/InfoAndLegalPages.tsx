@@ -64,6 +64,9 @@ export function PremiumPage() {
   const [payCfg, setPayCfg] = useState<any>(null);
   const [plan, setPlan] = useState<{ label: string; amountInr: number }>({ label: 'Monthly', amountInr: 99 });
   const [copiedUpi, setCopiedUpi] = useState(false);
+  const [rzpBusy, setRzpBusy] = useState(false);
+  const [rzpMsg, setRzpMsg] = useState('');
+  const [rzpErr, setRzpErr] = useState('');
 
   useEffect(() => {
     api('/payments/config').then(setPayCfg).catch(() => {});
@@ -87,6 +90,66 @@ export function PremiumPage() {
       ta.remove();
       setCopiedUpi(true);
       setTimeout(() => setCopiedUpi(false), 2000);
+    }
+  };
+
+  const loadRazorpayScript = () =>
+    new Promise<boolean>((resolve) => {
+      if ((window as any).Razorpay) return resolve(true);
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+
+  const payWithRazorpay = async () => {
+    setRzpErr('');
+    setRzpMsg('');
+    setRzpBusy(true);
+    try {
+      const ok = await loadRazorpayScript();
+      if (!ok) {
+        setRzpErr('Could not load Razorpay Checkout script. Check your internet connection.');
+        return;
+      }
+      const order = await api('/payments/razorpay/order', {
+        method: 'POST',
+        body: JSON.stringify({ amountInr: plan.amountInr, plan: `premium_${plan.label.toLowerCase()}` }),
+      });
+      const rzp = new (window as any).Razorpay({
+        key: order.keyId,
+        amount: order.amountPaise,
+        currency: order.currency || 'INR',
+        name: 'NEXTUBE',
+        description: `NEXTUBE Premium (${plan.label})`,
+        order_id: order.orderId,
+        theme: { color: '#E50914' },
+        handler: async (resp: any) => {
+          try {
+            const verified = await api('/payments/razorpay/verify', {
+              method: 'POST',
+              body: JSON.stringify({
+                razorpay_order_id: resp.razorpay_order_id,
+                razorpay_payment_id: resp.razorpay_payment_id,
+                razorpay_signature: resp.razorpay_signature,
+                amountPaise: order.amountPaise,
+              }),
+            });
+            setRzpMsg(`Payment verified! NEXTUBE Premium is now active (ID: ${verified.paymentId}).`);
+          } catch (e: any) {
+            setRzpErr(e?.message || 'Payment verification failed.');
+          }
+        },
+      });
+      rzp.on('payment.failed', (resp: any) => {
+        setRzpErr(resp?.error?.description || 'Razorpay payment failed.');
+      });
+      rzp.open();
+    } catch (e: any) {
+      setRzpErr(e?.message || 'Could not start Razorpay checkout. Make sure you are signed in.');
+    } finally {
+      setRzpBusy(false);
     }
   };
 
@@ -134,7 +197,7 @@ export function PremiumPage() {
             Pay ₹{plan.amountInr} via GPay / UPI
           </a>
           <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
-            Tip: On mobile, the button opens your UPI app (GPay/PhonePe/Paytm) directly. For instant automatic membership activation, configure Razorpay below.
+            Tip: On mobile, the button opens your UPI app (GPay/PhonePe/Paytm) directly. For instant automatic membership activation, use Razorpay below.
           </p>
         </div>
 
@@ -145,11 +208,21 @@ export function PremiumPage() {
               Razorpay: {payCfg?.razorpay?.status || 'awaiting_provider'}
             </span>
           </div>
+          {rzpMsg && <div className="alert ok" style={{ marginBottom: 0 }}>{rzpMsg}</div>}
+          {rzpErr && <div className="alert error" style={{ marginBottom: 0 }}>{rzpErr}</div>}
           <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
             {payCfg?.razorpay?.configured
               ? 'Razorpay is connected and ready for verified automatic order & signature checkout.'
               : 'Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Render Environment to enable automated Razorpay checkout + webhook verification.'}
           </p>
+          <button
+            className="btn btn-primary"
+            type="button"
+            disabled={rzpBusy || !payCfg?.razorpay?.configured}
+            onClick={payWithRazorpay}
+          >
+            {rzpBusy ? 'Opening Razorpay...' : `Pay ₹${plan.amountInr} via Razorpay`}
+          </button>
           <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
             <li>Ad-free viewing where supported</li>
             <li>80/20 proposed creator membership &amp; Super Thanks share</li>
