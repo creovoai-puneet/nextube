@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Upload, Sparkles, DollarSign } from 'lucide-react';
+import { Upload, Sparkles, DollarSign, Radio, Copy, Check } from 'lucide-react';
 import { api, uploadVideoResumable } from '../lib/api';
 
 export function CreatorStudioPage({ user, onRequireAuth, onOpenVideo }: {
   user: any; onRequireAuth: () => void; onOpenVideo: (id: string) => void;
 }) {
   const [studio, setStudio] = useState<any>(null);
+  const [liveData, setLiveData] = useState<{ streams: any[]; provider?: any }>({ streams: [] });
+  const [liveTitle, setLiveTitle] = useState('');
+  const [liveCategory, setLiveCategory] = useState('Technology');
+  const [liveBusy, setLiveBusy] = useState(false);
+  const [copiedKeyId, setCopiedKeyId] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [meta, setMeta] = useState({ title: '', description: '', category: 'Technology', visibility: 'public', isShort: false, tags: '' });
   const [progress, setProgress] = useState(0);
@@ -17,9 +22,60 @@ export function CreatorStudioPage({ user, onRequireAuth, onOpenVideo }: {
 
   const load = async () => {
     if (!user) return;
-    try { setStudio(await api('/studio/overview')); } catch (e: any) { setErr(e.message); }
+    try {
+      const [st, lv] = await Promise.all([
+        api('/studio/overview'),
+        api('/live/mine').catch(() => ({ streams: [] })),
+      ]);
+      setStudio(st);
+      setLiveData(lv);
+    } catch (e: any) { setErr(e.message); }
   };
   useEffect(() => { load(); }, [user]);
+
+  const createLiveStream = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!liveTitle.trim()) return;
+    setErr(''); setMsg(''); setLiveBusy(true);
+    try {
+      const r = await api('/live/create', {
+        method: 'POST',
+        body: JSON.stringify({ title: liveTitle.trim(), category: liveCategory }),
+      });
+      setLiveTitle('');
+      setMsg(
+        r.provider?.configured
+          ? `Live stream ready! Paste your Stream Key into OBS/Streamlabs and click Start Live.`
+          : `Live stream scheduled (${r.id}). Stream key generated — awaiting RTMP/HLS ingest server (LIVE_RTMP_INGEST_URL).`,
+      );
+      load();
+    } catch (e: any) {
+      setErr(e?.message || 'Failed to create live stream.');
+    } finally {
+      setLiveBusy(false);
+    }
+  };
+
+  const toggleLiveStatus = async (id: string, action: 'start' | 'end') => {
+    setErr(''); setMsg('');
+    try {
+      await api(`/live/${id}/${action}`, { method: 'POST' });
+      setMsg(action === 'start' ? 'Stream marked LIVE.' : 'Stream ended.');
+      load();
+    } catch (e: any) {
+      setErr(e?.message || `Failed to ${action} stream.`);
+    }
+  };
+
+  const copyStreamKey = async (id: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(key);
+      setCopiedKeyId(id);
+      setTimeout(() => setCopiedKeyId(''), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   if (!user) {
     return (
@@ -155,6 +211,67 @@ export function CreatorStudioPage({ user, onRequireAuth, onOpenVideo }: {
             </form>
           </div>
         </div>
+      </div>
+
+      <div className="card form-grid">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Radio size={18} color="#E50914" /> Go Live (RTMP / HLS Broadcast)
+          </h3>
+          <span className={`badge ${liveData.provider?.configured ? 'ok' : 'warn'}`}>
+            Ingest: {liveData.provider?.status || 'awaiting_provider'}
+          </span>
+        </div>
+        <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
+          Generate a stream key for OBS / Streamlabs. Live ingest &amp; HLS playback require configuring <code>ENABLE_PAID_SERVICES=true</code>, <code>LIVE_RTMP_INGEST_URL</code>, and <code>LIVE_HLS_BASE_URL</code> on the backend.
+        </p>
+        <form onSubmit={createLiveStream} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <input
+            style={{ flex: 2, minWidth: 180, padding: '9px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg-elevated)', color: 'var(--text)' }}
+            required
+            placeholder="Live stream title..."
+            value={liveTitle}
+            onChange={(e) => setLiveTitle(e.target.value)}
+          />
+          <select
+            style={{ flex: 1, minWidth: 130, padding: '9px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg-elevated)', color: 'var(--text)' }}
+            value={liveCategory}
+            onChange={(e) => setLiveCategory(e.target.value)}
+          >
+            {['Technology', 'Education', 'Music', 'Gaming', 'News', 'Sports', 'General'].map((c) => <option key={c}>{c}</option>)}
+          </select>
+          <button className="btn btn-primary btn-sm" type="submit" disabled={liveBusy}>
+            {liveBusy ? 'Creating...' : 'Create Live Stream'}
+          </button>
+        </form>
+        {liveData.streams.length > 0 && (
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Title</th><th>Status</th><th>Stream Key</th><th>Action</th></tr></thead>
+              <tbody>
+                {liveData.streams.map((s: any) => (
+                  <tr key={s.id}>
+                    <td>{s.title}</td>
+                    <td><span className={`badge ${s.status === 'live' ? 'red' : s.status === 'scheduled' ? 'warn' : ''}`}>{s.status}</span></td>
+                    <td>
+                      <button className="btn btn-sm" type="button" onClick={() => copyStreamKey(s.id, s.stream_key)}>
+                        {copiedKeyId === s.id ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy Key</>}
+                      </button>
+                    </td>
+                    <td>
+                      {s.status === 'scheduled' && (
+                        <button className="btn btn-primary btn-sm" type="button" onClick={() => toggleLiveStatus(s.id, 'start')}>Start Live</button>
+                      )}
+                      {s.status === 'live' && (
+                        <button className="btn btn-sm" type="button" onClick={() => toggleLiveStatus(s.id, 'end')}>End Stream</button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <div className="card">

@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '../..');
 const DATA_DIR = path.resolve(__dirname, '../data');
-const UPLOAD_DIR = path.resolve(__dirname, '../uploads');
+const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, '../uploads'));
 const SCHEMA_PATH = path.resolve(ROOT_DIR, 'database/schema.sql');
 
 const PORT = Number(process.env.PORT || 8787);
@@ -17,12 +17,42 @@ const DB_PATH = process.env.DB_PATH || path.join(DATA_DIR, 'nextube.sqlite');
 const ENABLE_PAID_SERVICES = process.env.ENABLE_PAID_SERVICES === 'true';
 const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
 const PAYMENT_WEBHOOK_SECRET = process.env.PAYMENT_WEBHOOK_SECRET || 'nextube-local-webhook-secret';
+const CORS_ORIGINS = (process.env.CORS_ORIGIN || '*')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+function resolveCorsOrigin(req?: http.IncomingMessage): string {
+  if (CORS_ORIGINS.length === 0 || CORS_ORIGINS.includes('*')) return '*';
+  const origin = req?.headers?.origin ? String(req.headers.origin) : '';
+  if (origin && CORS_ORIGINS.includes(origin)) return origin;
+  return CORS_ORIGINS[0];
+}
 
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 export const db = new DatabaseSync(DB_PATH);
 db.exec(fs.readFileSync(SCHEMA_PATH, 'utf8'));
+db.exec(`
+  CREATE TABLE IF NOT EXISTS live_streams (
+    id TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    channel_id TEXT REFERENCES channels(id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT 'General',
+    status TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'live', 'ended')),
+    stream_key TEXT NOT NULL UNIQUE,
+    rtmp_ingest_url TEXT,
+    hls_playback_url TEXT,
+    viewer_count INTEGER NOT NULL DEFAULT 0,
+    started_at TEXT,
+    ended_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+`);
 
 // Default platform settings (zero fake revenue/users; configurable splits & eligibility)
 const DEFAULT_SETTINGS: Record<string, unknown> = {
@@ -227,6 +257,10 @@ const EMAIL_PROVIDER = (process.env.EMAIL_PROVIDER || 'resend').toLowerCase();
 function getProviderReadiness() {
   const emailConfigured = Boolean(ENABLE_PAID_SERVICES && process.env.EMAIL_API_KEY && process.env.EMAIL_FROM_ADDRESS);
   const whatsappConfigured = Boolean(ENABLE_PAID_SERVICES && process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
+  const liveConfigured = Boolean(ENABLE_PAID_SERVICES && process.env.LIVE_RTMP_INGEST_URL);
+  const aiConfigured = Boolean(ENABLE_PAID_SERVICES && process.env.OPENAI_API_KEY);
+  const paymentsConfigured = Boolean(ENABLE_PAID_SERVICES && (process.env.STRIPE_SECRET_KEY || process.env.RAZORPAY_KEY_ID));
+  const storageConfigured = Boolean(ENABLE_PAID_SERVICES && process.env.R2_BUCKET && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY);
   return {
     paidServicesEnabled: ENABLE_PAID_SERVICES,
     publicWebUrl: `${PUBLIC_WEB_URL}/`,
@@ -242,6 +276,27 @@ function getProviderReadiness() {
       status: whatsappConfigured ? 'configured' : 'awaiting_provider',
       accessTokenPresent: Boolean(process.env.WHATSAPP_ACCESS_TOKEN),
       phoneIdConfigured: Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID),
+    },
+    liveStreaming: {
+      configured: liveConfigured,
+      status: liveConfigured ? 'configured' : 'awaiting_provider',
+      provider: process.env.LIVE_STREAM_PROVIDER || 'rtmp_hls',
+      ingestConfigured: Boolean(process.env.LIVE_RTMP_INGEST_URL),
+      hlsPlaybackConfigured: Boolean(process.env.LIVE_HLS_BASE_URL),
+    },
+    ai: {
+      configured: aiConfigured,
+      status: aiConfigured ? 'configured' : 'local_fallback',
+    },
+    payments: {
+      configured: paymentsConfigured,
+      status: paymentsConfigured ? 'configured' : 'awaiting_provider',
+      stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
+      razorpayConfigured: Boolean(process.env.RAZORPAY_KEY_ID),
+    },
+    storage: {
+      configured: storageConfigured,
+      status: storageConfigured ? 'r2_configured' : 'local_disk_mvp',
     },
   };
 }
@@ -471,7 +526,7 @@ function checkRateLimit(ip: string, limit = 180): boolean {
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Origin': resolveCorsOrigin(req),
       'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-Nextube-Signature',
     });
@@ -1059,6 +1114,95 @@ const server = http.createServer(async (req, res) => {
           'Minimalist icon focal point with clean white typography',
         ],
       });
+    }
+
+    // 20b. Live Streaming (RTMP/HLS scaffold — honest awaiting_provider until ingest server configured)
+    if (method === 'GET' && pathname === '/api/live') {
+      const streams = db.prepare(
+        `SELECT l.id, l.title, l.description, l.category, l.status, l.hls_playback_url, l.viewer_count, l.started_at, l.created_at,
+                c.name AS channel_name, c.handle AS channel_handle
+         FROM live_streams l
+         LEFT JOIN channels c ON c.id = l.channel_id
+         WHERE l.status IN ('live', 'scheduled')
+         ORDER BY CASE l.status WHEN 'live' THEN 0 ELSE 1 END, l.created_at DESC
+         LIMIT 50`,
+      ).all();
+      return sendJson(res, 200, {
+        streams,
+        provider: getProviderReadiness().liveStreaming,
+      });
+    }
+
+    if (method === 'GET' && pathname === '/api/live/mine') {
+      const user = getAuthUser(req);
+      if (!user) return sendJson(res, 401, { error: 'Authentication required.' });
+      const streams = db.prepare(
+        'SELECT * FROM live_streams WHERE owner_user_id = ? ORDER BY created_at DESC LIMIT 50',
+      ).all(user.id);
+      return sendJson(res, 200, {
+        streams,
+        provider: getProviderReadiness().liveStreaming,
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/live/create') {
+      const user = getAuthUser(req);
+      if (!user) return sendJson(res, 401, { error: 'Authentication required to create a live stream.' });
+      const body = await parseJsonBody(req);
+      const title = String(body.title || '').trim();
+      if (!title) return sendJson(res, 400, { error: 'Stream title is required.' });
+      const channel = db.prepare('SELECT id FROM channels WHERE owner_user_id = ?').get(user.id) as { id: string } | undefined;
+      const id = uid('liv');
+      const streamKey = `nxt_live_${crypto.randomBytes(12).toString('hex')}`;
+      const rtmpIngest = (process.env.LIVE_RTMP_INGEST_URL || '').trim().replace(/\/+$/, '') || null;
+      const hlsBase = (process.env.LIVE_HLS_BASE_URL || '').trim().replace(/\/+$/, '') || null;
+      const hlsPlaybackUrl = hlsBase ? `${hlsBase}/${id}/index.m3u8` : null;
+      db.prepare(
+        `INSERT INTO live_streams (id, owner_user_id, channel_id, title, description, category, status, stream_key, rtmp_ingest_url, hls_playback_url)
+         VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?)`,
+      ).run(
+        id,
+        user.id,
+        channel?.id || null,
+        title.slice(0, 140),
+        String(body.description || '').slice(0, 1000),
+        String(body.category || 'General'),
+        streamKey,
+        rtmpIngest,
+        hlsPlaybackUrl,
+      );
+      audit(user.id, 'live_stream_created', 'live_stream', id, { title }, ip);
+      const readiness = getProviderReadiness().liveStreaming;
+      return sendJson(res, 201, {
+        id,
+        title,
+        status: 'scheduled',
+        streamKey,
+        rtmpIngestUrl: rtmpIngest,
+        hlsPlaybackUrl,
+        provider: readiness,
+      });
+    }
+
+    const liveActionMatch = pathname.match(/^\/api\/live\/([^/]+)\/(start|end)$/);
+    if (method === 'POST' && liveActionMatch) {
+      const user = getAuthUser(req);
+      if (!user) return sendJson(res, 401, { error: 'Authentication required.' });
+      const [, streamId, action] = liveActionMatch;
+      const stream = db.prepare('SELECT * FROM live_streams WHERE id = ?').get(streamId) as any;
+      if (!stream) return sendJson(res, 404, { error: 'Live stream not found.' });
+      if (stream.owner_user_id !== user.id && !isAdminUser(user)) {
+        return sendJson(res, 403, { error: 'Not authorized to manage this stream.' });
+      }
+      if (action === 'start') {
+        db.prepare("UPDATE live_streams SET status = 'live', started_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(streamId);
+        audit(user.id, 'live_stream_started', 'live_stream', streamId, {}, ip);
+        return sendJson(res, 200, { id: streamId, status: 'live', provider: getProviderReadiness().liveStreaming });
+      } else {
+        db.prepare("UPDATE live_streams SET status = 'ended', ended_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(streamId);
+        audit(user.id, 'live_stream_ended', 'live_stream', streamId, {}, ip);
+        return sendJson(res, 200, { id: streamId, status: 'ended' });
+      }
     }
 
     // 21. AI Recruitment Agent & Unsubscribe

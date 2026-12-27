@@ -322,3 +322,44 @@ test('12. Admin dispatch-queue requires admin and reports honest awaitingProvide
   assert.ok(data.pending >= 1);
   assert.ok(data.dailyLimit >= 1);
 });
+
+test('13. Live streaming lifecycle creates key, hides key from public list, starts and ends cleanly', async () => {
+  const unauth = await fetch(`${BASE}/api/live/create`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Test Live' }),
+  });
+  assert.equal(unauth.status, 401);
+
+  const created = await fetch(`${BASE}/api/live/create`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ title: 'Launch Stream', category: 'Technology' }),
+  });
+  assert.equal(created.status, 201);
+  const stream = await created.json();
+  assert.ok(stream.streamKey && stream.streamKey.startsWith('nxt_live_'));
+  assert.equal(stream.status, 'scheduled');
+  assert.equal(stream.provider.status, 'awaiting_provider');
+
+  const pubList = await fetch(`${BASE}/api/live`);
+  assert.equal(pubList.status, 200);
+  const pubData = await pubList.json();
+  const found = pubData.streams.find((s) => s.id === stream.id);
+  assert.ok(found);
+  assert.equal(found.stream_key, undefined);
+
+  const started = await fetch(`${BASE}/api/live/${stream.id}/start`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  });
+  assert.equal(started.status, 200);
+  assert.equal((await started.json()).status, 'live');
+
+  const ended = await fetch(`${BASE}/api/live/${stream.id}/end`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  });
+  assert.equal(ended.status, 200);
+  assert.equal((await ended.json()).status, 'ended');
+});
