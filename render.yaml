@@ -26,9 +26,9 @@ services:
         generateValue: true
       - key: PAYMENT_WEBHOOK_SECRET
         generateValue: true
-      # Flip to "true" in Render Dashboard once real provider API keys below are configured:
+      # Enabled per user request; real provider API keys below must still be set in Render Dashboard:
       - key: ENABLE_PAID_SERVICES
-        value: "false"
+        value: "true"
       - key: EMAIL_PROVIDER
         value: resend
       - key: EMAIL_API_KEY
