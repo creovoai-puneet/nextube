@@ -272,3 +272,53 @@ test('10. Provider readiness endpoint returns safe non-secret status and require
   assert.equal(data.whatsapp.status, 'awaiting_provider');
 });
 
+test('11. Public creator opt-in requires explicit consent, creates referral code, and blocks duplicates', async () => {
+  const denied = await fetch(`${BASE}/api/recruitment/opt-in`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ handle: 'self_optin', platform: 'instagram', email: 'optin@example.com', consentVerified: false }),
+  });
+  assert.equal(denied.status, 400);
+
+  const ok = await fetch(`${BASE}/api/recruitment/opt-in`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      handle: 'self_optin',
+      displayName: 'Self OptIn Creator',
+      platform: 'instagram',
+      language: 'hi',
+      channel: 'email',
+      email: 'optin@example.com',
+      consentVerified: true,
+    }),
+  });
+  assert.equal(ok.status, 201);
+  const data = await ok.json();
+  assert.ok(data.referralCode && data.referralCode.startsWith('NXT-'));
+  assert.equal(data.deliveryStatus, 'awaiting_provider');
+
+  const dup = await fetch(`${BASE}/api/recruitment/opt-in`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ handle: 'self_optin', platform: 'instagram', email: 'optin@example.com', consentVerified: true }),
+  });
+  assert.equal(dup.status, 409);
+});
+
+test('12. Admin dispatch-queue requires admin and reports honest awaitingProvider state', async () => {
+  const unauth = await fetch(`${BASE}/api/recruitment/dispatch-queue`, { method: 'POST' });
+  assert.equal(unauth.status, 403);
+
+  const res = await fetch(`${BASE}/api/recruitment/dispatch-queue`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ limit: 10 }),
+  });
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.awaitingProvider, true);
+  assert.equal(data.sent, 0);
+  assert.ok(data.pending >= 1);
+  assert.ok(data.dailyLimit >= 1);
+});

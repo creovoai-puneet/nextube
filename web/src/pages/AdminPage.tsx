@@ -113,6 +113,9 @@ export function AdminPage({
   const [batchSendNow, setBatchSendNow] = useState(false);
   const [batchSummary, setBatchSummary] = useState<any>(null);
   const [batchBusy, setBatchBusy] = useState(false);
+  const [dispatchBusy, setDispatchBusy] = useState(false);
+  const [autoDispatch, setAutoDispatch] = useState(false);
+  const [lastDispatch, setLastDispatch] = useState<any>(null);
 
   const parsedRows = parseCandidatesCsv(csvText);
 
@@ -128,6 +131,36 @@ export function AdminPage({
     } catch (e: any) { setErr(e.message); }
   };
   useEffect(() => { if (user && backendOnline) load(); }, [user, backendOnline]);
+
+  const dispatchQueueNow = async () => {
+    setErr(''); setMsg('');
+    setDispatchBusy(true);
+    try {
+      const r = await api('/recruitment/dispatch-queue', {
+        method: 'POST',
+        body: JSON.stringify({ limit: 20 }),
+      });
+      setLastDispatch(r);
+      setMsg(
+        r.awaitingProvider
+          ? `Queue checked (${r.pending} pending). Delivery paused: awaiting live Email/WhatsApp provider credentials.`
+          : `Auto-dispatch finished: ${r.sent} sent, ${r.failed} failed, ${r.skipped} skipped, ${r.pending} pending.`,
+      );
+      load();
+    } catch (e: any) {
+      setErr(e?.message || 'Queue dispatch failed.');
+    } finally {
+      setDispatchBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!autoDispatch || !user || !backendOnline) return;
+    const timer = window.setInterval(() => {
+      dispatchQueueNow();
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [autoDispatch, user, backendOnline]);
 
   if (!user || err || !backendOnline) {
     return (
@@ -235,10 +268,25 @@ export function AdminPage({
             <span className={`badge ${providers.whatsapp?.configured ? 'ok' : 'warn'}`}>
               WhatsApp Cloud API: {providers.whatsapp?.status}
             </span>
-            <span className="badge">Daily Limit: {providers.dailyLimit ?? 50}</span>
+            <span className="badge">Pending Queue: {rec?.queueStats?.pending ?? 0}</span>
+            <span className="badge">Sent Today: {rec?.queueStats?.sentToday ?? 0} / {rec?.queueStats?.dailyLimit ?? providers.dailyLimit ?? 50}</span>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginTop: 12 }}>
+            <button className="btn btn-primary btn-sm" type="button" onClick={dispatchQueueNow} disabled={dispatchBusy}>
+              <Send size={14} /> {dispatchBusy ? 'Checking Queue...' : 'Send Queued Invites Now'}
+            </button>
+            <label style={{ display: 'flex', gap: 6, fontSize: 12, alignItems: 'center', cursor: 'pointer' }}>
+              <input type="checkbox" checked={autoDispatch} onChange={(e) => setAutoDispatch(e.target.checked)} />
+              Auto-Dispatch (5m): <strong>{autoDispatch ? 'ON' : 'OFF'}</strong>
+            </label>
+            {lastDispatch && (
+              <span className="badge">
+                Last run: {lastDispatch.awaitingProvider ? 'awaiting_provider' : `${lastDispatch.sent} sent / ${lastDispatch.failed} failed`}
+              </span>
+            )}
           </div>
           <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.55 }}>
-            To actually send opted-in invites, set <code>ENABLE_PAID_SERVICES=true</code> plus <code>EMAIL_PROVIDER</code> (<code>resend</code> or <code>brevo</code>), <code>EMAIL_API_KEY</code>, <code>EMAIL_FROM_ADDRESS</code> and/or <code>WHATSAPP_PHONE_NUMBER_ID</code> + <code>WHATSAPP_ACCESS_TOKEN</code> in your deployed backend environment.
+            Only consent-verified, non-unsubscribed opted-in invites are dispatched. To send live messages, set <code>ENABLE_PAID_SERVICES=true</code> plus <code>EMAIL_PROVIDER</code> (<code>resend</code> or <code>brevo</code>), <code>EMAIL_API_KEY</code>, <code>EMAIL_FROM_ADDRESS</code> and/or <code>WHATSAPP_PHONE_NUMBER_ID</code> + <code>WHATSAPP_ACCESS_TOKEN</code> in your deployed backend environment.
           </p>
         </div>
       )}

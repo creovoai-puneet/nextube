@@ -1074,11 +1074,29 @@ const server = http.createServer(async (req, res) => {
       if (!isAdminUser(user)) return sendJson(res, 403, { error: 'Admin access required.' });
       const candidates = db.prepare('SELECT * FROM recruitment_candidates ORDER BY score DESC, created_at DESC LIMIT 200').all();
       const invitations = db.prepare('SELECT * FROM creator_invitations ORDER BY created_at DESC LIMIT 200').all();
+      const settings = getSetting('recruitment', DEFAULT_SETTINGS.recruitment);
+      const dailyLimit = Number(settings?.daily_limit ?? 50);
+      const pendingRow = db.prepare(
+        `SELECT COUNT(*) AS cnt FROM creator_invitations i
+         JOIN recruitment_candidates c ON c.id = i.candidate_id
+         WHERE i.delivery_status IN ('queued', 'awaiting_provider') AND c.consent_verified = 1 AND c.unsubscribed = 0`,
+      ).get() as { cnt: number };
+      const sentTodayRow = db.prepare(
+        `SELECT COUNT(*) AS cnt FROM creator_invitations
+         WHERE delivery_status = 'sent' AND sent_at >= date('now')`,
+      ).get() as { cnt: number };
+      const sentToday = Number(sentTodayRow?.cnt ?? 0);
       return sendJson(res, 200, {
         candidates,
         invitations,
         providers: getProviderReadiness(),
-        settings: getSetting('recruitment', DEFAULT_SETTINGS.recruitment),
+        settings,
+        queueStats: {
+          pending: Number(pendingRow?.cnt ?? 0),
+          sentToday,
+          dailyLimit,
+          remainingDailyQuota: Math.max(0, dailyLimit - sentToday),
+        },
       });
     }
 
@@ -1162,6 +1180,157 @@ const server = http.createServer(async (req, res) => {
 
       audit(user.id, 'recruitment_batch_invite_created', 'recruitment_batch', null, summary, ip);
       return sendJson(res, 200, { summary, results });
+    }
+
+    if (method === 'POST' && pathname === '/api/recruitment/opt-in') {
+      if (!checkRateLimit(`optin:${ip}`, 20)) {
+        return sendJson(res, 429, { error: 'Too many invite requests from this IP. Please try again shortly.' });
+      }
+      const body = await parseJsonBody(req);
+      const consentVerified = body.consentVerified === true;
+      const requestedChannel = String(body.channel || 'email').toLowerCase();
+      const email = String(body.publicContactEmail || body.email || '').trim().toLowerCase();
+      const whatsapp = String(body.whatsappOptInNumber || body.whatsapp || '').trim();
+      if (!consentVerified) {
+        return sendJson(res, 400, { error: 'Explicit opt-in consent is required to receive a creator invite.' });
+      }
+      if (requestedChannel === 'email' && !email) {
+        return sendJson(res, 400, { error: 'Email address is required for email invites.' });
+      }
+      if (requestedChannel === 'whatsapp' && !whatsapp) {
+        return sendJson(res, 400, { error: 'WhatsApp number is required for WhatsApp opt-in invites.' });
+      }
+      const outcome = await createCandidateAndInvite(
+        null,
+        {
+          handle: body.handle,
+          displayName: body.displayName || body.handle,
+          platform: body.platform || 'youtube',
+          country: body.country || 'IN',
+          language: body.language || 'en',
+          category: body.category || 'Creator',
+          channel: requestedChannel === 'whatsapp' ? 'whatsapp' : requestedChannel === 'referral' ? 'referral' : 'email',
+          publicContactEmail: email || undefined,
+          whatsappOptInNumber: whatsapp || undefined,
+          consentVerified: true,
+          sendNow: true,
+        },
+        ip,
+      );
+      if (!outcome.ok) return sendJson(res, outcome.status, { error: outcome.error, code: outcome.code });
+      return sendJson(res, 201, {
+        candidateId: outcome.candidateId,
+        invitationId: outcome.invitationId,
+        referralCode: outcome.referralCode,
+        referralUrl: outcome.referralUrl,
+        channel: outcome.channel,
+        deliveryStatus: outcome.deliveryStatus,
+        providerError: outcome.providerError,
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/recruitment/dispatch-queue') {
+      const user = getAuthUser(req);
+      if (!isAdminUser(user)) return sendJson(res, 403, { error: 'Admin access required.' });
+      const body = await parseJsonBody(req);
+      const settings = getSetting('recruitment', DEFAULT_SETTINGS.recruitment);
+      const dailyLimit = Math.max(1, Number(settings?.daily_limit ?? 50));
+      const sentTodayRow = db.prepare(
+        `SELECT COUNT(*) AS cnt FROM creator_invitations
+         WHERE delivery_status = 'sent' AND sent_at >= date('now')`,
+      ).get() as { cnt: number };
+      const sentToday = Number(sentTodayRow?.cnt ?? 0);
+      const remainingDailyQuota = Math.max(0, dailyLimit - sentToday);
+      const pendingRows = db.prepare(
+        `SELECT i.id AS invitation_id, i.channel, i.template_subject, i.template_body,
+                c.id AS candidate_id, c.handle, c.public_contact_email, c.whatsapp_opt_in_number
+         FROM creator_invitations i
+         JOIN recruitment_candidates c ON c.id = i.candidate_id
+         WHERE i.delivery_status IN ('queued', 'awaiting_provider')
+           AND c.consent_verified = 1
+           AND c.unsubscribed = 0
+         ORDER BY c.score DESC, i.created_at ASC
+         LIMIT 200`,
+      ).all() as any[];
+
+      const readiness = getProviderReadiness();
+      if (!readiness.email.configured && !readiness.whatsapp.configured) {
+        return sendJson(res, 200, {
+          sent: 0,
+          failed: 0,
+          skipped: 0,
+          pending: pendingRows.length,
+          sentToday,
+          dailyLimit,
+          remainingDailyQuota,
+          awaitingProvider: true,
+          message: 'No live messaging provider configured. Set ENABLE_PAID_SERVICES=true and Email/WhatsApp provider credentials to dispatch queued opt-in invites.',
+          readiness,
+        });
+      }
+
+      const maxBatch = Math.min(
+        Math.max(1, Number(body?.limit ?? 20)),
+        remainingDailyQuota,
+        pendingRows.length,
+      );
+      let sent = 0;
+      let failed = 0;
+      let skipped = 0;
+
+      for (let idx = 0; idx < maxBatch; idx++) {
+        const row = pendingRows[idx];
+        if (row.channel === 'email' && readiness.email.configured && row.public_contact_email) {
+          const outcome = await sendEmailViaProvider({
+            to: row.public_contact_email,
+            subject: row.template_subject,
+            text: row.template_body,
+          });
+          if (outcome.status === 'sent') {
+            sent++;
+            db.prepare("UPDATE creator_invitations SET delivery_status = 'sent', provider_message_id = ?, sent_at = datetime('now') WHERE id = ?")
+              .run(outcome.providerMessageId || null, row.invitation_id);
+            db.prepare("UPDATE recruitment_candidates SET status = 'invited', updated_at = datetime('now') WHERE id = ?")
+              .run(row.candidate_id);
+          } else {
+            failed++;
+            db.prepare("UPDATE creator_invitations SET delivery_status = 'failed' WHERE id = ?").run(row.invitation_id);
+            db.prepare("UPDATE recruitment_candidates SET status = 'bounced', updated_at = datetime('now') WHERE id = ?").run(row.candidate_id);
+          }
+        } else if (row.channel === 'whatsapp' && readiness.whatsapp.configured && row.whatsapp_opt_in_number) {
+          const outcome = await sendWhatsAppViaProvider({
+            to: row.whatsapp_opt_in_number,
+            body: row.template_body,
+          });
+          if (outcome.status === 'sent') {
+            sent++;
+            db.prepare("UPDATE creator_invitations SET delivery_status = 'sent', provider_message_id = ?, sent_at = datetime('now') WHERE id = ?")
+              .run(outcome.providerMessageId || null, row.invitation_id);
+            db.prepare("UPDATE recruitment_candidates SET status = 'invited', updated_at = datetime('now') WHERE id = ?")
+              .run(row.candidate_id);
+          } else {
+            failed++;
+            db.prepare("UPDATE creator_invitations SET delivery_status = 'failed' WHERE id = ?").run(row.invitation_id);
+            db.prepare("UPDATE recruitment_candidates SET status = 'bounced', updated_at = datetime('now') WHERE id = ?").run(row.candidate_id);
+          }
+        } else {
+          skipped++;
+        }
+      }
+
+      const remainingPending = Math.max(0, pendingRows.length - sent - failed);
+      audit(user.id, 'recruitment_queue_dispatched', 'recruitment_queue', null, { sent, failed, skipped, pending: remainingPending }, ip);
+      return sendJson(res, 200, {
+        sent,
+        failed,
+        skipped,
+        pending: remainingPending,
+        sentToday: sentToday + sent,
+        dailyLimit,
+        remainingDailyQuota: Math.max(0, dailyLimit - (sentToday + sent)),
+        awaitingProvider: false,
+        readiness,
+      });
     }
 
     if (method === 'POST' && pathname === '/api/unsubscribe') {
