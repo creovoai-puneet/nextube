@@ -14,6 +14,25 @@ android {
     versionName = "1.0.0"
     buildConfigField("String", "API_BASE_URL", "\"https://nextube-api.onrender.com/api\"")
   }
+  signingConfigs {
+    create("release") {
+      val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+      if (!ksPath.isNullOrBlank()) {
+        storeFile = file(ksPath)
+        storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+        keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+        keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+      }
+    }
+  }
+  buildTypes {
+    release {
+      isMinifyEnabled = false
+      if (!System.getenv("ANDROID_KEYSTORE_PATH").isNullOrBlank()) {
+        signingConfig = signingConfigs.getByName("release")
+      }
+    }
+  }
   buildFeatures { compose = true; buildConfig = true }
   compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
   kotlinOptions { jvmTarget = "17" }
