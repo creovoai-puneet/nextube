@@ -39,7 +39,7 @@ export function AdminPage({ user }: { user: any }) {
   return (
     <div>
       <div className="hero-banner" style={{ minHeight: 190 }}>
-        <img src="/brand/recruitment-banner.jpg" alt="Global Creator Recruitment" />
+        <img src="./brand/recruitment-banner.jpg" alt="Global Creator Recruitment" />
         <div className="hero-overlay">
           <h1>Owner Admin Control Center</h1>
           <p>Centralized RBAC dashboard for platform analytics, monetization rules, AI creator recruitment, copyright review &amp; owner alerts.</p>

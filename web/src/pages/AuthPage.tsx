@@ -31,7 +31,7 @@ export function AuthPage({ ownerBootstrapped, onSuccess }: { ownerBootstrapped: 
   return (
     <div className="two-col" style={{ alignItems: 'start' }}>
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <img src="/brand/auth-illustration.svg" alt="NEXTUBE Sign In" style={{ width: '100%', display: 'block' }} />
+        <img src="./brand/auth-illustration.svg" alt="NEXTUBE Sign In" style={{ width: '100%', display: 'block' }} />
         <div style={{ padding: 20 }}>
           <h3 style={{ marginBottom: 6 }}>One Account Across All Apps</h3>
           <p style={{ color: 'var(--text-muted)', fontSize: 13, margin: 0 }}>

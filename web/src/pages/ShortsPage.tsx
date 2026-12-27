@@ -8,7 +8,7 @@ export function ShortsPage({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <div>
       <div className="hero-banner" style={{ minHeight: 190 }}>
-        <img src="/brand/shorts-banner.jpg" alt="NEXTUBE Shorts" />
+        <img src="./brand/shorts-banner.jpg" alt="NEXTUBE Shorts" />
         <div className="hero-overlay">
           <h1>NEXTUBE Shorts</h1>
           <p>Vertical short-form streaming optimized for mobile, swipe navigation, and creator discovery.</p>
@@ -16,7 +16,7 @@ export function ShortsPage({ onOpen }: { onOpen: (id: string) => void }) {
       </div>
       {shorts.length === 0 ? (
         <div className="empty-box">
-          <img src="/brand/empty-state.svg" alt="No Shorts" />
+          <img src="./brand/empty-state.svg" alt="No Shorts" />
           <p>No public Shorts uploaded yet. Upload a vertical Short from Creator Studio.</p>
         </div>
       ) : (

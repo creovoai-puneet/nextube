@@ -77,7 +77,7 @@ export function CreatorStudioPage({ user, onRequireAuth, onOpenVideo }: {
   return (
     <div>
       <div className="hero-banner" style={{ minHeight: 190 }}>
-        <img src="/brand/monetization-banner.jpg" alt="Creator Monetization" />
+        <img src="./brand/monetization-banner.jpg" alt="Creator Monetization" />
         <div className="hero-overlay">
           <h1>Creator Studio</h1>
           <p>Proposed revenue sharing: 70/30 Video &amp; Shorts Ads • 80/20 Memberships &amp; Super Thanks (real verified records only).</p>

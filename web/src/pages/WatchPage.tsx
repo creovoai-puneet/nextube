@@ -25,8 +25,8 @@ export function WatchPage({ videoId, user, onOpenChannel, onRequireAuth }: {
   useEffect(() => { load(); }, [videoId]);
   useEffect(() => { if (vidRef.current) vidRef.current.playbackRate = speed; }, [speed]);
 
-  if (err) return <div className="empty-box"><img src="/brand/error-state.svg" alt="error" /><p>{err}</p></div>;
-  if (!data) return <div className="empty-box"><img src="/brand/loading-screen.svg" alt="loading" /></div>;
+  if (err) return <div className="empty-box"><img src="./brand/error-state.svg" alt="error" /><p>{err}</p></div>;
+  if (!data) return <div className="empty-box"><img src="./brand/loading-screen.svg" alt="loading" /></div>;
 
   const { video, comments, viewerState } = data;
 

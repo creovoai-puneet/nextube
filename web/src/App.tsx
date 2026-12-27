@@ -97,7 +97,7 @@ export default function App() {
       <header className="topbar">
         <div className="topbar-left">
           <button className="icon-btn mobile-menu-btn" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Menu"><Menu size={18} /></button>
-          <img className="brand-logo" src={theme === 'dark' ? '/brand/logo-dark.svg' : '/brand/logo-light.svg'} alt="NEXTUBE" onClick={() => nav('home')} />
+          <img className="brand-logo" src={theme === 'dark' ? './brand/logo-dark.svg' : './brand/logo-light.svg'} alt="NEXTUBE" onClick={() => nav('home')} />
         </div>
         <form className="search-form" onSubmit={doSearch}>
           <input placeholder={t.search} value={searchQ} onChange={(e) => setSearchQ(e.target.value)} />
@@ -142,7 +142,7 @@ export default function App() {
             <>
               {route === 'home' && (
                 <div className="hero-banner">
-                  <img src="/brand/hero-banner.jpg" alt="NEXTUBE Hero" />
+                  <img src="./brand/hero-banner.jpg" alt="NEXTUBE Hero" />
                   <div className="hero-overlay">
                     <h1>{t.heroTitle}</h1>
                     <p>{t.heroSub}</p>
@@ -158,7 +158,7 @@ export default function App() {
               </div>
               {videos.length === 0 ? (
                 <div className="empty-box">
-                  <img src="/brand/empty-state.svg" alt="Empty feed" />
+                  <img src="./brand/empty-state.svg" alt="Empty feed" />
                   <p>No public videos yet — zero fake data seeded. Upload your first real video from Creator Studio!</p>
                 </div>
               ) : (

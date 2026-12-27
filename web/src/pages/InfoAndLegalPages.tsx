@@ -57,7 +57,7 @@ export function PremiumPage() {
   return (
     <div>
       <div className="hero-banner" style={{ minHeight: 220 }}>
-        <img src="/brand/premium-banner.jpg" alt="NEXTUBE Premium" />
+        <img src="./brand/premium-banner.jpg" alt="NEXTUBE Premium" />
         <div className="hero-overlay">
           <h1>NEXTUBE Premium</h1>
           <p>Ad-free viewing where supported, exclusive creator perks, and higher playback priority. Billing uses StoreKit / Play Billing / Stripe once activated by the owner.</p>
@@ -74,7 +74,7 @@ export function PremiumPage() {
 export function AboutPage() {
   return (
     <div className="card">
-      <img src="/brand/desktop-promo-banner.svg" alt="NEXTUBE Desktop" style={{ width: '100%', borderRadius: 14, marginBottom: 16 }} />
+      <img src="./brand/desktop-promo-banner.svg" alt="NEXTUBE Desktop" style={{ width: '100%', borderRadius: 14, marginBottom: 16 }} />
       <h2>About NEXTUBE</h2>
       <p><strong>Tagline:</strong> Your Videos. Your World.</p>
       <p><strong>Developer Credit:</strong> Developed by Puneet.</p>
