@@ -563,7 +563,7 @@ const server = http.createServer(async (req, res) => {
           firebaseAuth: process.env.FIREBASE_PROJECT_ID ? 'configured' : 'awaiting_credentials',
           objectStorage: ENABLE_PAID_SERVICES && process.env.R2_ACCESS_KEY_ID ? 'configured' : 'local_disk_mvp',
           aiAssistant: process.env.AI_PROVIDER_API_KEY ? 'configured' : 'local_fallback',
-          payments: ENABLE_PAID_SERVICES && process.env.PAYMENT_SECRET_KEY ? 'configured' : 'awaiting_provider',
+          payments: ENABLE_PAID_SERVICES && (process.env.PAYMENT_SECRET_KEY || process.env.STRIPE_SECRET_KEY || (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET)) ? 'configured' : 'awaiting_provider',
         },
       });
     }
@@ -1568,6 +1568,96 @@ const server = http.createServer(async (req, res) => {
       }
       audit(user.id, 'admin_settings_updated', 'system_settings', null, { keys: Object.keys(body) }, ip);
       return sendJson(res, 200, { ok: true });
+    }
+
+    // 24b. Payments Config (Safe public UPI + Razorpay status) & Razorpay Order/Verify
+    if (method === 'GET' && pathname === '/api/payments/config') {
+      const rzpKeyId = (process.env.RAZORPAY_KEY_ID || '').trim();
+      const rzpSecretPresent = Boolean((process.env.RAZORPAY_KEY_SECRET || '').trim());
+      const rzpConfigured = Boolean(ENABLE_PAID_SERVICES && rzpKeyId && rzpSecretPresent);
+      const upiId = (process.env.UPI_ID || '').trim();
+      const upiPayeeName = (process.env.UPI_PAYEE_NAME || 'NEXTUBE').trim();
+      return sendJson(res, 200, {
+        paidServicesEnabled: ENABLE_PAID_SERVICES,
+        razorpay: {
+          configured: rzpConfigured,
+          status: rzpConfigured ? 'configured' : 'awaiting_provider',
+          keyId: rzpConfigured ? rzpKeyId : null,
+        },
+        upi: {
+          enabled: Boolean(upiId),
+          upiId: upiId || null,
+          payeeName: upiPayeeName,
+        },
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/payments/razorpay/order') {
+      const user = getAuthUser(req);
+      if (!user) return sendJson(res, 401, { error: 'Authentication required to create a payment order.' });
+      const rzpKeyId = (process.env.RAZORPAY_KEY_ID || '').trim();
+      const rzpSecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+      if (!ENABLE_PAID_SERVICES || !rzpKeyId || !rzpSecret) {
+        return sendJson(res, 503, {
+          awaitingProvider: true,
+          error: 'Razorpay credentials not configured yet. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET on Render.',
+        });
+      }
+      const body = await parseJsonBody(req);
+      const amountInr = Number(body.amountInr || 99);
+      if (!Number.isFinite(amountInr) || amountInr < 1 || amountInr > 100000) {
+        return sendJson(res, 400, { error: 'Invalid payment amount (INR).' });
+      }
+      const amountPaise = Math.round(amountInr * 100);
+      const authHeader = `Basic ${Buffer.from(`${rzpKeyId}:${rzpSecret}`).toString('base64')}`;
+      const resp = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: authHeader },
+        body: JSON.stringify({
+          amount: amountPaise,
+          currency: 'INR',
+          receipt: uid('rcp'),
+          notes: { userId: user.id, plan: String(body.plan || 'premium_monthly') },
+        }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as any;
+      if (!resp.ok || !data?.id) {
+        return sendJson(res, 502, { error: data?.error?.description || 'Failed to create Razorpay order.' });
+      }
+      return sendJson(res, 201, {
+        orderId: data.id,
+        amountPaise: data.amount,
+        currency: data.currency,
+        keyId: rzpKeyId,
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/payments/razorpay/verify') {
+      const user = getAuthUser(req);
+      if (!user) return sendJson(res, 401, { error: 'Authentication required.' });
+      const rzpSecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+      if (!ENABLE_PAID_SERVICES || !rzpSecret) {
+        return sendJson(res, 503, { error: 'Razorpay is not configured.' });
+      }
+      const body = await parseJsonBody(req);
+      const orderId = String(body.razorpay_order_id || '');
+      const paymentId = String(body.razorpay_payment_id || '');
+      const signature = String(body.razorpay_signature || '');
+      if (!orderId || !paymentId || !signature) {
+        return sendJson(res, 400, { error: 'Missing Razorpay verification parameters.' });
+      }
+      const expected = crypto.createHmac('sha256', rzpSecret).update(`${orderId}|${paymentId}`).digest('hex');
+      const ok = signature.length === expected.length && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+      if (!ok) {
+        audit(user.id, 'razorpay_signature_failed', 'payment', orderId, {}, ip);
+        return sendJson(res, 401, { error: 'Invalid Razorpay signature.' });
+      }
+      db.prepare('UPDATE users SET premium_active = 1 WHERE id = ?').run(user.id);
+      db.prepare(
+        'INSERT OR IGNORE INTO payment_transactions (id, user_id, type, amount_cents, currency, provider, provider_tx_id, status, webhook_verified, metadata_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)',
+      ).run(uid('ptx'), user.id, 'premium_subscription', Number(body.amountPaise || 0), 'INR', 'razorpay', paymentId, 'succeeded', JSON.stringify({ orderId, paymentId }));
+      audit(user.id, 'razorpay_payment_verified', 'payment', paymentId, { orderId }, ip);
+      return sendJson(res, 200, { ok: true, verified: true, premiumActive: true, paymentId });
     }
 
     // 25. Verified HMAC Payment Webhook

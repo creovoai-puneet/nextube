@@ -44,9 +44,17 @@ services:
       - key: OWNER_WHATSAPP_NUMBER
         sync: false
       - key: PAYMENT_PROVIDER
-        sync: false
+        value: razorpay
       - key: PAYMENT_SECRET_KEY
         sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: UPI_ID
+        value: takkar.puneet123-2@okicici
+      - key: UPI_PAYEE_NAME
+        value: NEXTUBE
       # Optional AI LLM / R2 / Firebase credentials:
       - key: AI_PROVIDER_API_KEY
         sync: false

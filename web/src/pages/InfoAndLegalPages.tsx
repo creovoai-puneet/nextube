@@ -61,18 +61,101 @@ export function AdvertiserPage({ user, onRequireAuth }: { user: any; onRequireAu
 }
 
 export function PremiumPage() {
+  const [payCfg, setPayCfg] = useState<any>(null);
+  const [plan, setPlan] = useState<{ label: string; amountInr: number }>({ label: 'Monthly', amountInr: 99 });
+  const [copiedUpi, setCopiedUpi] = useState(false);
+
+  useEffect(() => {
+    api('/payments/config').then(setPayCfg).catch(() => {});
+  }, []);
+
+  const upiId = payCfg?.upi?.upiId || 'takkar.puneet123-2@okicici';
+  const payeeName = payCfg?.upi?.payeeName || 'NEXTUBE';
+  const upiLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payeeName)}&am=${plan.amountInr}&cu=INR&tn=${encodeURIComponent(`NEXTUBE Premium (${plan.label})`)}`;
+
+  const copyUpi = async () => {
+    try {
+      await navigator.clipboard.writeText(upiId);
+      setCopiedUpi(true);
+      setTimeout(() => setCopiedUpi(false), 2000);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = upiId;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      setCopiedUpi(true);
+      setTimeout(() => setCopiedUpi(false), 2000);
+    }
+  };
+
+  const plans = [
+    { label: 'Monthly', amountInr: 99 },
+    { label: 'Quarterly', amountInr: 299 },
+    { label: 'Yearly', amountInr: 999 },
+  ];
+
   return (
     <div>
       <div className="hero-banner" style={{ minHeight: 220 }}>
         <img src="./brand/premium-banner.jpg" alt="NEXTUBE Premium" />
         <div className="hero-overlay">
           <h1>NEXTUBE Premium</h1>
-          <p>Ad-free viewing where supported, exclusive creator perks, and higher playback priority. Billing uses StoreKit / Play Billing / Stripe once activated by the owner.</p>
+          <p>Ad-free viewing where supported, exclusive creator perks, and higher playback priority. Pay via Google Pay / UPI or Razorpay.</p>
         </div>
       </div>
+
       <div className="two-col">
-        <div className="card"><h3>Viewer Perks</h3><ul><li>Ad-free viewing where supported</li><li>Enhanced playback options</li><li>Exclusive creator content</li></ul><span className="badge warn">Payment provider awaiting credentials</span></div>
-        <div className="card"><h3>Creator Perks</h3><ul><li>80/20 proposed membership share</li><li>80/20 proposed Super Thanks share</li><li>Verified revenue ledger</li></ul></div>
+        <div className="card form-grid">
+          <h3 style={{ margin: 0 }}>Pay via Google Pay / UPI (Direct)</h3>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {plans.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                className={`btn btn-sm ${plan.amountInr === p.amountInr ? 'btn-primary' : ''}`}
+                onClick={() => setPlan(p)}
+              >
+                {p.label} · ₹{p.amountInr}
+              </button>
+            ))}
+          </div>
+          <div className="field">
+            <label>Official UPI ID (GPay / PhonePe / Paytm)</label>
+            <div className="inline-form">
+              <input className="text-input" readOnly value={upiId} />
+              <button className="btn btn-sm" type="button" onClick={copyUpi}>
+                {copiedUpi ? 'Copied' : 'Copy UPI ID'}
+              </button>
+            </div>
+          </div>
+          <a className="btn btn-primary" href={upiLink}>
+            Pay ₹{plan.amountInr} via GPay / UPI
+          </a>
+          <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
+            Tip: On mobile, the button opens your UPI app (GPay/PhonePe/Paytm) directly. For instant automatic membership activation, configure Razorpay below.
+          </p>
+        </div>
+
+        <div className="card form-grid">
+          <h3 style={{ margin: 0 }}>Razorpay Checkout (Cards / NetBanking / UPI)</h3>
+          <div>
+            <span className={`badge ${payCfg?.razorpay?.configured ? 'ok' : 'warn'}`}>
+              Razorpay: {payCfg?.razorpay?.status || 'awaiting_provider'}
+            </span>
+          </div>
+          <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
+            {payCfg?.razorpay?.configured
+              ? 'Razorpay is connected and ready for verified automatic order & signature checkout.'
+              : 'Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Render Environment to enable automated Razorpay checkout + webhook verification.'}
+          </p>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
+            <li>Ad-free viewing where supported</li>
+            <li>80/20 proposed creator membership &amp; Super Thanks share</li>
+            <li>Verified HMAC-SHA256 payment ledger</li>
+          </ul>
+        </div>
       </div>
     </div>
   );

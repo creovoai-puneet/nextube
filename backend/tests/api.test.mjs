@@ -363,3 +363,26 @@ test('13. Live streaming lifecycle creates key, hides key from public list, star
   assert.equal(ended.status, 200);
   assert.equal((await ended.json()).status, 'ended');
 });
+
+test('14. Payments config returns safe status and Razorpay order requires auth + provider keys', async () => {
+  const cfg = await fetch(`${BASE}/api/payments/config`);
+  assert.equal(cfg.status, 200);
+  const data = await cfg.json();
+  assert.equal(data.razorpay.configured, false);
+  assert.equal(data.razorpay.status, 'awaiting_provider');
+
+  const unauth = await fetch(`${BASE}/api/payments/razorpay/order`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amountInr: 99 }),
+  });
+  assert.equal(unauth.status, 401);
+
+  const noKeys = await fetch(`${BASE}/api/payments/razorpay/order`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ amountInr: 99 }),
+  });
+  assert.equal(noKeys.status, 503);
+  assert.equal((await noKeys.json()).awaitingProvider, true);
+});
