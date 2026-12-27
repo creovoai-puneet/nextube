@@ -1,0 +1,12 @@
+.git
+.github
+android
+ios
+web
+brand
+docs
+**/node_modules
+backend/data
+backend/uploads
+backend/.env
+*.log
