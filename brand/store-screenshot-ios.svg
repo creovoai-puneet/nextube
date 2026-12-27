@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 960">
+  <rect width="540" height="960" fill="#09090B"/>
+  <text x="270" y="92" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-weight="900" font-size="38" fill="#FFFFFF">Shorts &amp; Studio</text>
+  <text x="270" y="132" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="20" fill="#E50914">iPhone &amp; iPad Universal App</text>
+  <rect x="70" y="180" width="400" height="720" rx="44" fill="#141417" stroke="#E50914" stroke-opacity="0.45" stroke-width="3"/>
+  <rect x="210" y="196" width="120" height="22" rx="11" fill="#000000"/>
+  <rect x="94" y="242" width="352" height="540" rx="22" fill="#1A0608"/>
+  <circle cx="270" cy="480" r="64" fill="#E50914" fill-opacity="0.25"/>
+  <polygon points="254,452 302,480 254,508" fill="#FFFFFF"/>
+  <text x="270" y="838" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-weight="700" font-size="18" fill="#A1A1AA">Developed by Puneet.</text>
+</svg>

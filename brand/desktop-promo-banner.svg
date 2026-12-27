@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#09090B"/>
+      <stop offset="65%" stop-color="#1A0608"/>
+      <stop offset="100%" stop-color="#09090B"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="320" rx="20" fill="url(#bg)"/>
+  <circle cx="1020" cy="160" r="220" fill="#E50914" fill-opacity="0.18"/>
+  <rect x="860" y="76" width="260" height="168" rx="16" fill="#141417" stroke="#E50914" stroke-opacity="0.5" stroke-width="2"/>
+  <polygon points="972,130 1018,160 972,190" fill="#E50914"/>
+  <text x="72" y="132" font-family="Inter, system-ui, sans-serif" font-weight="900" font-size="52" fill="#FFFFFF">NEXT<tspan fill="#E50914">UBE</tspan> Desktop</text>
+  <text x="72" y="178" font-family="Inter, system-ui, sans-serif" font-size="22" fill="#D4D4D8">Your Videos. Your World. Across Windows, Mac &amp; Modern Browsers.</text>
+  <rect x="72" y="210" width="220" height="44" rx="10" fill="#E50914"/>
+  <text x="182" y="238" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-weight="700" font-size="14" fill="#FFFFFF">EXPLORE CREATOR STUDIO</text>
+</svg>

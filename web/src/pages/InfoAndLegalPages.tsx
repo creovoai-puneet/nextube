@@ -1,0 +1,123 @@
+import { useEffect, useState } from 'react';
+import { api } from '../lib/api';
+
+const LEGAL_DOCS = [
+  'Privacy Policy', 'Terms of Service', 'Creator Agreement', 'Advertiser Agreement',
+  'Copyright Policy', 'Community Guidelines', 'Monetization Policy', 'Payment Policy',
+  'Refund Policy', 'Data Deletion Policy',
+];
+
+export function AdvertiserPage({ user, onRequireAuth }: { user: any; onRequireAuth: () => void }) {
+  const [data, setData] = useState<any>({ campaigns: [] });
+  const [form, setForm] = useState({ companyName: '', name: '', format: 'pre_roll', budgetCents: 10000 });
+  const [msg, setMsg] = useState('');
+
+  const load = () => { if (user) api('/advertiser/campaigns').then(setData).catch(() => {}); };
+  useEffect(() => { load(); }, [user]);
+
+  if (!user) return <div className="card"><h2>NEXTUBE Advertiser Portal</h2><button className="btn btn-primary" onClick={onRequireAuth}>Sign In to Manage Campaigns</button></div>;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await api('/advertiser/campaigns', { method: 'POST', body: JSON.stringify(form) });
+    setMsg('Campaign submitted for review (pending approval). No billing charged in zero-investment MVP.');
+    load();
+  };
+
+  return (
+    <div>
+      {msg && <div className="alert ok">{msg}</div>}
+      <div className="card form-grid">
+        <h2>Advertiser Portal</h2>
+        <form className="form-grid" onSubmit={submit}>
+          <div className="two-col">
+            <div className="field"><label>Company Name</label><input required value={form.companyName} onChange={(e) => setForm({ ...form, companyName: e.target.value })} /></div>
+            <div className="field"><label>Campaign Name</label><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+          </div>
+          <div className="two-col">
+            <div className="field"><label>Ad Format</label>
+              <select value={form.format} onChange={(e) => setForm({ ...form, format: e.target.value })}>
+                <option value="pre_roll">Pre-roll</option><option value="mid_roll">Mid-roll</option><option value="post_roll">Post-roll</option><option value="display">Display</option><option value="shorts">Shorts</option>
+              </select>
+            </div>
+            <div className="field"><label>Budget (USD cents)</label><input type="number" min={0} value={form.budgetCents} onChange={(e) => setForm({ ...form, budgetCents: Number(e.target.value) })} /></div>
+          </div>
+          <button className="btn btn-primary" type="submit">Submit Campaign</button>
+        </form>
+      </div>
+      <div className="card">
+        <h3>Your Campaigns ({data.campaigns.length})</h3>
+        {data.campaigns.map((c: any) => <div key={c.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--border)' }}>{c.name} — <span className="badge">{c.format}</span> <span className="badge warn">{c.status}</span></div>)}
+      </div>
+    </div>
+  );
+}
+
+export function PremiumPage() {
+  return (
+    <div>
+      <div className="hero-banner" style={{ minHeight: 220 }}>
+        <img src="/brand/premium-banner.jpg" alt="NEXTUBE Premium" />
+        <div className="hero-overlay">
+          <h1>NEXTUBE Premium</h1>
+          <p>Ad-free viewing where supported, exclusive creator perks, and higher playback priority. Billing uses StoreKit / Play Billing / Stripe once activated by the owner.</p>
+        </div>
+      </div>
+      <div className="two-col">
+        <div className="card"><h3>Viewer Perks</h3><ul><li>Ad-free viewing where supported</li><li>Enhanced playback options</li><li>Exclusive creator content</li></ul><span className="badge warn">Payment provider awaiting credentials</span></div>
+        <div className="card"><h3>Creator Perks</h3><ul><li>80/20 proposed membership share</li><li>80/20 proposed Super Thanks share</li><li>Verified revenue ledger</li></ul></div>
+      </div>
+    </div>
+  );
+}
+
+export function AboutPage() {
+  return (
+    <div className="card">
+      <img src="/brand/desktop-promo-banner.svg" alt="NEXTUBE Desktop" style={{ width: '100%', borderRadius: 14, marginBottom: 16 }} />
+      <h2>About NEXTUBE</h2>
+      <p><strong>Tagline:</strong> Your Videos. Your World.</p>
+      <p><strong>Developer Credit:</strong> Developed by Puneet.</p>
+      <p style={{ color: 'var(--text-muted)' }}>Built under the Zero-Investment MVP Policy: no paid APIs activated, no fabricated users/views/revenue, transparent awaiting_provider states for third-party credentials.</p>
+    </div>
+  );
+}
+
+export function ContactUnsubscribePage() {
+  const [contact, setContact] = useState('');
+  const [msg, setMsg] = useState('');
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const r = await api('/unsubscribe', { method: 'POST', body: JSON.stringify({ contact }) });
+    setMsg(r.message);
+    setContact('');
+  };
+  return (
+    <div className="card">
+      <h2>Contact &amp; Unsubscribe</h2>
+      {msg && <div className="alert ok">{msg}</div>}
+      <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Opt out of any future NEXTUBE creator recruitment invitations immediately.</p>
+      <form onSubmit={submit} style={{ display: 'flex', gap: 8, maxWidth: 460 }}>
+        <input style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg-elevated)', color: 'var(--text)' }} required placeholder="Email or phone number" value={contact} onChange={(e) => setContact(e.target.value)} />
+        <button className="btn btn-primary" type="submit">Unsubscribe</button>
+      </form>
+    </div>
+  );
+}
+
+export function LegalPage() {
+  const [selected, setSelected] = useState(LEGAL_DOCS[0]);
+  return (
+    <div className="card">
+      <h2>Legal &amp; Compliance Documents (Draft v1.0.0)</h2>
+      <div className="alert">Professional legal review is required before commercial launch.</div>
+      <div className="chips-row">
+        {LEGAL_DOCS.map((d) => <button key={d} className={`chip ${selected === d ? 'active' : ''}`} onClick={() => setSelected(d)}>{d}</button>)}
+      </div>
+      <h3>{selected}</h3>
+      <p style={{ fontSize: 14, lineHeight: 1.7, color: 'var(--text-muted)' }}>
+        This v1.0.0 policy draft governs use of NEXTUBE — Your Videos. Your World. (Developed by Puneet.). All digital acceptances are logged with timestamps, document version, and audit trail in the backend database. No card numbers or raw bank credentials are stored directly. Repeat copyright infringers face takedown and account suspension following human review. Users may request data deletion or opt out of recruitment communications at any time.
+      </p>
+    </div>
+  );
+}

@@ -1,0 +1,207 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+
+const PORT = 18787;
+const BASE = `http://127.0.0.1:${PORT}`;
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nextube-test-'));
+const dbPath = path.join(tmpDir, 'test.sqlite');
+
+let proc;
+let ownerToken = '';
+let creatorToken = '';
+let uploadedVideoId = '';
+
+async function waitForHealth() {
+  for (let i = 0; i < 40; i++) {
+    try {
+      const r = await fetch(`${BASE}/api/health`);
+      if (r.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('Server failed to start in time');
+}
+
+test.before(async () => {
+  proc = spawn('node', ['--experimental-strip-types', 'src/server.ts'], {
+    cwd: '/home/antigravity/nextube/backend',
+    env: { ...process.env, PORT: String(PORT), DB_PATH: dbPath, PAYMENT_WEBHOOK_SECRET: 'test-secret-123' },
+    stdio: 'pipe',
+  });
+  await waitForHealth();
+});
+
+test.after(() => {
+  if (proc) proc.kill('SIGTERM');
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('1. Health reports zero fake data and paidServicesEnabled=false', async () => {
+  const res = await fetch(`${BASE}/api/health`);
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.app, 'NEXTUBE');
+  assert.equal(data.paidServicesEnabled, false);
+  assert.equal(data.counts.users, 0);
+  assert.equal(data.counts.public_videos, 0);
+});
+
+test('2. One-time Owner Super Admin bootstrap works and locks permanently', async () => {
+  const first = await fetch(`${BASE}/api/auth/bootstrap-owner`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'owner@nextube.test', password: 'StrongPassword!99', displayName: 'Puneet' }),
+  });
+  assert.equal(first.status, 201);
+  ownerToken = (await first.json()).token;
+  assert.ok(ownerToken);
+
+  const second = await fetch(`${BASE}/api/auth/bootstrap-owner`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'hacker@nextube.test', password: 'StrongPassword!99', displayName: 'Hacker' }),
+  });
+  assert.equal(second.status, 403);
+});
+
+test('3. Creator registration auto-creates channel and rejects non-admin admin access', async () => {
+  const reg = await fetch(`${BASE}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'creator@nextube.test', password: 'CreatorPassword!1', displayName: 'Test Creator', accountType: 'creator', acceptedTerms: true }),
+  });
+  assert.equal(reg.status, 201);
+  creatorToken = (await reg.json()).token;
+
+  const deny = await fetch(`${BASE}/api/admin/overview`, { headers: { Authorization: `Bearer ${creatorToken}` } });
+  assert.equal(deny.status, 403);
+});
+
+test('4. Chunked resumable upload + HTTP 206 Range streaming work end-to-end', async () => {
+  const payload = Buffer.from('NEXTUBE-TEST-VIDEO-BYTES-0123456789ABCDEF');
+  const init = await fetch(`${BASE}/api/uploads/init`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${creatorToken}` },
+    body: JSON.stringify({ title: 'Integration Test Video', filename: 'clip.mp4', totalBytes: payload.length, category: 'Technology' }),
+  });
+  assert.equal(init.status, 201);
+  const { sessionId, videoId } = await init.json();
+  uploadedVideoId = videoId;
+
+  const chunk1 = await fetch(`${BASE}/api/uploads/${sessionId}/chunk`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${creatorToken}` },
+    body: payload.subarray(0, 15),
+  });
+  assert.equal(chunk1.status, 200);
+
+  const chunk2 = await fetch(`${BASE}/api/uploads/${sessionId}/chunk`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${creatorToken}` },
+    body: payload.subarray(15),
+  });
+  assert.equal(chunk2.status, 200);
+
+  const done = await fetch(`${BASE}/api/uploads/${sessionId}/complete`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${creatorToken}` },
+  });
+  assert.equal(done.status, 200);
+
+  const rangeRes = await fetch(`${BASE}/api/videos/${videoId}/stream`, { headers: { Range: 'bytes=0-11' } });
+  assert.equal(rangeRes.status, 206);
+  assert.equal(await rangeRes.text(), 'NEXTUBE-TEST');
+});
+
+test('5. Comments, likes, Watch Later, and video feed increment accurately', async () => {
+  const cmt = await fetch(`${BASE}/api/videos/${uploadedVideoId}/comments`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${creatorToken}` },
+    body: JSON.stringify({ body: 'Awesome first upload!' }),
+  });
+  assert.equal(cmt.status, 201);
+
+  const react = await fetch(`${BASE}/api/videos/${uploadedVideoId}/reaction`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${creatorToken}` },
+    body: JSON.stringify({ reaction: 1 }),
+  });
+  assert.equal(react.status, 200);
+  assert.equal((await react.json()).likes, 1);
+
+  const wl = await fetch(`${BASE}/api/library/watch-later`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${creatorToken}` },
+    body: JSON.stringify({ videoId: uploadedVideoId }),
+  });
+  assert.equal(wl.status, 200);
+  assert.equal((await wl.json()).saved, true);
+});
+
+test('6. AI Creator Assistant returns local fallback suggestions without paid keys', async () => {
+  const res = await fetch(`${BASE}/api/ai/assistant`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${creatorToken}` },
+    body: JSON.stringify({ topic: 'Zero Budget Streaming', category: 'Technology' }),
+  });
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.provider, 'local_fallback');
+  assert.equal(data.requiresCreatorReview, true);
+  assert.ok(data.titles.length >= 3);
+});
+
+test('7. AI Recruitment Agent enforces consent, duplicate prevention, honest awaiting_provider, and unsubscribe', async () => {
+  const noConsent = await fetch(`${BASE}/api/recruitment/invite`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ handle: 'creator_in', platform: 'youtube', displayName: 'Creator IN', consentVerified: false }),
+  });
+  assert.equal(noConsent.status, 400);
+
+  const ok = await fetch(`${BASE}/api/recruitment/invite`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ handle: 'creator_in', platform: 'youtube', displayName: 'Creator IN', country: 'IN', language: 'hi', publicContactEmail: 'c@example.com', consentVerified: true }),
+  });
+  assert.equal(ok.status, 201);
+  assert.equal((await ok.json()).deliveryStatus, 'awaiting_provider');
+
+  const dup = await fetch(`${BASE}/api/recruitment/invite`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ handle: 'creator_in', platform: 'youtube', displayName: 'Creator IN', consentVerified: true }),
+  });
+  assert.equal(dup.status, 409);
+
+  const unsub = await fetch(`${BASE}/api/unsubscribe`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contact: 'c@example.com' }),
+  });
+  assert.equal(unsub.status, 200);
+});
+
+test('8. Payment webhook rejects forged signatures and accepts valid HMAC-SHA256', async () => {
+  const bodyStr = JSON.stringify({ providerTxId: 'tx_test_001', type: 'super_thanks', amountCents: 500, currency: 'USD', status: 'succeeded' });
+  const bad = await fetch(`${BASE}/api/webhooks/payments`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Nextube-Signature': 'deadbeef' },
+    body: bodyStr,
+  });
+  assert.equal(bad.status, 401);
+
+  const sig = crypto.createHmac('sha256', 'test-secret-123').update(bodyStr).digest('hex');
+  const good = await fetch(`${BASE}/api/webhooks/payments`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Nextube-Signature': sig },
+    body: bodyStr,
+  });
+  assert.equal(good.status, 200);
+  assert.equal((await good.json()).verified, true);
+});

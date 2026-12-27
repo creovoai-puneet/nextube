@@ -1,0 +1,91 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    function hasAdminRole() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admin_users/$(request.auth.uid));
+    }
+    function isSuperAdmin() {
+      return hasAdminRole() &&
+        get(/databases/$(database)/documents/admin_users/$(request.auth.uid)).data.admin_role == 'super_admin';
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || hasAdminRole();
+      allow create: if isOwner(userId) && request.resource.data.role in ['viewer', 'creator'];
+      allow update: if isOwner(userId) && request.resource.data.role == resource.data.role
+                    && request.resource.data.premium_active == resource.data.premium_active;
+      allow delete: if isSuperAdmin();
+    }
+
+    match /creator_profiles/{userId} {
+      allow read: if true;
+      allow write: if false; // Server-side Worker / Admin SDK only
+    }
+
+    match /channels/{channelId} {
+      allow read: if true;
+      allow write: if isSignedIn() && request.auth.uid == resource.data.owner_user_id
+                   && request.resource.data.subscriber_count == resource.data.subscriber_count
+                   && request.resource.data.is_verified == resource.data.is_verified;
+    }
+
+    match /videos/{videoId} {
+      allow read: if resource.data.visibility == 'public' || isOwner(resource.data.owner_user_id) || hasAdminRole();
+      allow create, update, delete: if false; // Managed via signed backend API
+    }
+
+    match /shorts/{shortId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /comments/{commentId} {
+      allow read: if resource.data.is_removed == false || hasAdminRole();
+      allow create: if isSignedIn() && request.resource.data.user_id == request.auth.uid;
+      allow update, delete: if isOwner(resource.data.user_id) || hasAdminRole();
+    }
+
+    match /subscriptions/{subId} {
+      allow read: if isSignedIn() && request.auth.uid == resource.data.subscriber_user_id;
+      allow write: if false;
+    }
+
+    match /playlists/{playlistId} {
+      allow read: if resource.data.visibility == 'public' || isOwner(resource.data.user_id);
+      allow write: if isOwner(request.resource.data.user_id);
+    }
+
+    match /watch_history/{entryId} {
+      allow read, write: if isOwner(resource.data.user_id);
+    }
+
+    match /notifications/{notifId} {
+      allow read: if isOwner(resource.data.recipient_user_id) || hasAdminRole();
+      allow write: if false;
+    }
+
+    // Strict server-only collections (financials, payouts, recruitment, moderation, admin, audit)
+    match /revenue_records/{id} { allow read: if isOwner(resource.data.creator_user_id) || hasAdminRole(); allow write: if false; }
+    match /creator_balances/{userId} { allow read: if isOwner(userId) || hasAdminRole(); allow write: if false; }
+    match /payout_requests/{id} { allow read: if isOwner(resource.data.creator_user_id) || hasAdminRole(); allow write: if false; }
+    match /payment_transactions/{id} { allow read: if isOwner(resource.data.user_id) || hasAdminRole(); allow write: if false; }
+    match /monetization_applications/{id} { allow read: if isOwner(resource.data.user_id) || hasAdminRole(); allow write: if false; }
+    match /recruitment_candidates/{id} { allow read: if hasAdminRole(); allow write: if false; }
+    match /creator_invitations/{id} { allow read: if hasAdminRole(); allow write: if false; }
+    match /advertisers/{id} { allow read: if isOwner(resource.data.user_id) || hasAdminRole(); allow write: if false; }
+    match /ad_campaigns/{id} { allow read: if hasAdminRole(); allow write: if false; }
+    match /copyright_reports/{id} { allow read: if hasAdminRole(); allow write: if false; }
+    match /moderation_records/{id} { allow read: if hasAdminRole(); allow write: if false; }
+    match /admin_users/{userId} { allow read: if isOwner(userId) || isSuperAdmin(); allow write: if false; }
+    match /audit_logs/{id} { allow read: if isSuperAdmin(); allow write: if false; }
+    match /system_settings/{id} { allow read: if true; allow write: if false; }
+    match /legal_acceptances/{id} { allow read: if isOwner(resource.data.user_id) || hasAdminRole(); allow write: if false; }
+  }
+}

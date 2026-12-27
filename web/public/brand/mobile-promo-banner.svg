@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400">
+  <rect width="600" height="400" rx="20" fill="#0B0B0D"/>
+  <circle cx="300" cy="120" r="160" fill="#E50914" fill-opacity="0.16"/>
+  <rect x="220" y="36" width="160" height="230" rx="24" fill="#18181B" stroke="#E50914" stroke-width="2"/>
+  <polygon points="286,128 324,151 286,174" fill="#E50914"/>
+  <text x="300" y="318" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-weight="900" font-size="32" fill="#FFFFFF">NEXT<tspan fill="#E50914">UBE</tspan> Mobile</text>
+  <text x="300" y="352" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="15" fill="#A1A1AA">Android, iPhone &amp; iPad — Shorts, Studio &amp; Live Alerts</text>
+</svg>

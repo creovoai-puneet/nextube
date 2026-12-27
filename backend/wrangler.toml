@@ -1,0 +1,17 @@
+name = "nextube-api"
+main = "src/worker.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+APP_NAME = "NEXTUBE"
+ENABLE_PAID_SERVICES = "false"
+
+# Bindings to configure when deploying to Cloudflare Workers Free Tier:
+# [[r2_buckets]]
+# binding = "VIDEO_BUCKET"
+# bucket_name = "nextube-videos-private"
+#
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "nextube-db"
+# database_id = "<replace-after-wrangler-d1-create>"

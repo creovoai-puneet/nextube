@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 56">
+  <rect x="2" y="6" width="44" height="44" rx="12" fill="#E50914"/>
+  <polygon points="20,18 36,28 20,38" fill="#FFFFFF"/>
+  <text x="58" y="34" font-family="Inter, system-ui, sans-serif" font-weight="900" font-size="28" letter-spacing="1.5" fill="#FFFFFF">NEXT<tspan fill="#E50914">UBE</tspan></text>
+  <text x="59" y="47" font-family="Inter, system-ui, sans-serif" font-weight="500" font-size="9" letter-spacing="1.8" fill="#A1A1AA">YOUR VIDEOS. YOUR WORLD.</text>
+</svg>

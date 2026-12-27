@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/main.tsx","./src/components/VideoCard.tsx","./src/i18n/strings.ts","./src/lib/api.ts","./src/pages/AdminPage.tsx","./src/pages/AuthPage.tsx","./src/pages/CreatorStudioPage.tsx","./src/pages/InfoAndLegalPages.tsx","./src/pages/ShortsPage.tsx","./src/pages/WatchPage.tsx"],"version":"5.9.3"}

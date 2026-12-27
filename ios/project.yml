@@ -1,0 +1,19 @@
+name: NEXTUBE
+options:
+  bundleIdPrefix: com.nextube
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  NEXTUBE:
+    type: application
+    platform: iOS
+    sources:
+      - path: NEXTUBE/Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nextube.app
+        TARGETED_DEVICE_FAMILY: "1,2" # iPhone + iPad Universal
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: NEXTUBE
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"

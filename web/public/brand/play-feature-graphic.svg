@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500">
+  <rect width="1024" height="500" fill="#09090B"/>
+  <path d="M0 400 Q 320 260 640 360 T 1024 220 L 1024 500 L 0 500 Z" fill="#E50914" fill-opacity="0.22"/>
+  <rect x="74" y="160" width="110" height="110" rx="28" fill="#E50914"/>
+  <polygon points="116,188 158,215 116,242" fill="#FFFFFF"/>
+  <text x="214" y="218" font-family="Inter, system-ui, sans-serif" font-weight="900" font-size="76" letter-spacing="2" fill="#FFFFFF">NEXT<tspan fill="#E50914">UBE</tspan></text>
+  <text x="218" y="264" font-family="Inter, system-ui, sans-serif" font-size="26" fill="#E4E4E7">Your Videos. Your World.</text>
+  <text x="74" y="444" font-family="Inter, system-ui, sans-serif" font-size="18" fill="#A1A1AA">Stream • Shorts • Creator Studio • Monetization • Developed by Puneet.</text>
+</svg>

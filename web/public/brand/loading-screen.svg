@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200">
+  <rect width="400" height="200" rx="16" fill="#09090B"/>
+  <circle cx="200" cy="84" r="34" fill="none" stroke="#27272A" stroke-width="6"/>
+  <path d="M200 50 A34 34 0 0 1 234 84" fill="none" stroke="#E50914" stroke-width="6" stroke-linecap="round"/>
+  <polygon points="193,73 213,84 193,95" fill="#FFFFFF"/>
+  <text x="200" y="152" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-weight="700" font-size="14" letter-spacing="3" fill="#A1A1AA">LOADING NEXTUBE...</text>
+</svg>
