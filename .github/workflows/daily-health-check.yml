@@ -1,0 +1,51 @@
+name: Daily Health & Smoke Check
+
+on:
+  schedule:
+    # Runs daily at 04:00 UTC (09:30 AM IST)
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check Live Website & Delete Account Page
+        run: |
+          curl -fsSL --retry 2 --max-time 20 -o /dev/null -w "Website HTTP %{http_code}\n" https://creovoai-puneet.github.io/nextube/
+          curl -fsSL --retry 2 --max-time 20 -o /dev/null -w "Delete Account HTTP %{http_code}\n" https://creovoai-puneet.github.io/nextube/delete-account.html
+
+      - name: Check Live Render Backend Endpoints
+        run: |
+          for ep in /api/health /api/videos /api/live /api/payments/config; do
+            echo "Checking https://nextube-api.onrender.com${ep}"
+            curl -fsSL --retry 3 --retry-delay 10 --max-time 45 "https://nextube-api.onrender.com${ep}" | head -c 300
+            echo ""
+          done
+
+      - name: Check Public Android APK Download
+        run: |
+          STATUS=$(curl -sIL --max-time 20 -o /dev/null -w "%{http_code}" https://github.com/creovoai-puneet/nextube/releases/download/v1.0.0-android/nextube-v1.0.0.apk)
+          echo "Public APK HTTP ${STATUS}"
+          test "$STATUS" -eq 200
+
+      - name: Run Backend API Tests (Node 22 + sqlite)
+        working-directory: backend
+        run: npm test
+
+      - name: Install & Build Web App
+        working-directory: web
+        env:
+          VITE_BASE: /nextube/
+          VITE_API_BASE: https://nextube-api.onrender.com/api
+        run: |
+          npm ci
+          npm run build
