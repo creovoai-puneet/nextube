@@ -192,7 +192,7 @@ export default function App() {
           )}
           {route === 'auth' && <AuthPage ownerBootstrapped={Boolean(health?.ownerBootstrapped)} onSuccess={async () => { await refreshSession(); nav('studio'); }} />}
           {route === 'studio' && <CreatorStudioPage user={user} onRequireAuth={() => nav('auth')} onOpenVideo={openVideo} />}
-          {route === 'admin' && <AdminPage user={user} />}
+          {route === 'admin' && <AdminPage user={user} backendOnline={Boolean(health?.ok)} onRequireAuth={() => nav('auth')} />}
           {route === 'advertiser' && <AdvertiserPage user={user} onRequireAuth={() => nav('auth')} />}
           {route === 'premium' && <PremiumPage />}
           {route === 'about' && <AboutPage />}

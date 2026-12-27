@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 
-export function AdminPage({ user }: { user: any }) {
+export function AdminPage({ user, backendOnline, onRequireAuth }: { user: any; backendOnline: boolean; onRequireAuth: () => void }) {
   const [ov, setOv] = useState<any>(null);
   const [rec, setRec] = useState<any>(null);
   const [err, setErr] = useState('');
@@ -20,7 +20,16 @@ export function AdminPage({ user }: { user: any }) {
     return (
       <div className="card">
         <h2>Owner Admin Control Center</h2>
-        <div className="alert error">{err || 'Owner / Super Admin authentication required. No public admin bypasses exist.'}</div>
+        <div className="alert error">
+          {!backendOnline
+            ? 'No live backend API connected to this static preview (GitHub Pages hosts frontend only). Run backend/ locally (http://127.0.0.1:8787) or deploy backend/ and configure the API URL to enable Owner Sign-In.'
+            : (err || 'Owner / Super Admin authentication required. No public admin bypasses exist.')}
+        </div>
+        {backendOnline && !user && (
+          <button className="btn btn-primary" onClick={onRequireAuth}>
+            Sign In / One-Time Owner Setup
+          </button>
+        )}
       </div>
     );
   }
