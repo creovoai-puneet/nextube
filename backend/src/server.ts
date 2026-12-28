@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { getMultiCloudStatus, backupSqliteSnapshot } from './storage.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '../..');
@@ -260,7 +261,7 @@ function getProviderReadiness() {
   const liveConfigured = Boolean(ENABLE_PAID_SERVICES && process.env.LIVE_RTMP_INGEST_URL);
   const aiConfigured = Boolean(ENABLE_PAID_SERVICES && process.env.OPENAI_API_KEY);
   const paymentsConfigured = Boolean(ENABLE_PAID_SERVICES && (process.env.STRIPE_SECRET_KEY || process.env.RAZORPAY_KEY_ID));
-  const storageConfigured = Boolean(ENABLE_PAID_SERVICES && process.env.R2_BUCKET && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY);
+  const multiCloud = getMultiCloudStatus(ENABLE_PAID_SERVICES);
   return {
     paidServicesEnabled: ENABLE_PAID_SERVICES,
     publicWebUrl: `${PUBLIC_WEB_URL}/`,
@@ -295,8 +296,10 @@ function getProviderReadiness() {
       razorpayConfigured: Boolean(process.env.RAZORPAY_KEY_ID),
     },
     storage: {
-      configured: storageConfigured,
-      status: storageConfigured ? 'r2_configured' : 'local_disk_mvp',
+      configured: multiCloud.cloudConfigured,
+      activeProvider: multiCloud.activeProvider,
+      status: multiCloud.cloudConfigured ? `${multiCloud.activeProvider}_configured` : 'local_disk_mvp',
+      providers: multiCloud.providers,
     },
   };
 }
@@ -561,7 +564,10 @@ const server = http.createServer(async (req, res) => {
           whatsapp: ENABLE_PAID_SERVICES && process.env.WHATSAPP_ACCESS_TOKEN ? 'configured' : 'awaiting_provider',
           email: ENABLE_PAID_SERVICES && process.env.EMAIL_API_KEY ? 'configured' : 'awaiting_provider',
           firebaseAuth: process.env.FIREBASE_PROJECT_ID ? 'configured' : 'awaiting_credentials',
-          objectStorage: ENABLE_PAID_SERVICES && process.env.R2_ACCESS_KEY_ID ? 'configured' : 'local_disk_mvp',
+          objectStorage: (() => {
+            const mc = getMultiCloudStatus(ENABLE_PAID_SERVICES);
+            return mc.cloudConfigured ? `${mc.activeProvider}_configured` : 'local_disk_mvp';
+          })(),
           aiAssistant: process.env.AI_PROVIDER_API_KEY ? 'configured' : 'local_fallback',
           payments: ENABLE_PAID_SERVICES && (process.env.PAYMENT_SECRET_KEY || process.env.STRIPE_SECRET_KEY || (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET)) ? 'configured' : 'awaiting_provider',
         },
@@ -1568,6 +1574,34 @@ const server = http.createServer(async (req, res) => {
       }
       audit(user.id, 'admin_settings_updated', 'system_settings', null, { keys: Object.keys(body) }, ip);
       return sendJson(res, 200, { ok: true });
+    }
+
+    // 24a. Multi-Cloud Storage Status & SQLite Snapshot Backup (Admin-only)
+    if (method === 'GET' && pathname === '/api/admin/storage/status') {
+      const user = getAuthUser(req);
+      if (!isAdminUser(user)) return sendJson(res, 403, { error: 'Admin access required.' });
+      return sendJson(res, 200, getMultiCloudStatus(ENABLE_PAID_SERVICES));
+    }
+
+    if (method === 'POST' && pathname === '/api/admin/backup/snapshot') {
+      const user = getAuthUser(req);
+      if (!isAdminUser(user)) return sendJson(res, 403, { error: 'Admin access required.' });
+      const result = await backupSqliteSnapshot({
+        enablePaidServices: ENABLE_PAID_SERVICES,
+        dbPath: DB_PATH,
+      });
+      if (!result.ok && result.status === 'awaiting_provider') {
+        return sendJson(res, 503, {
+          awaitingProvider: true,
+          ...result,
+          error: 'No cloud storage provider configured yet. Configure Cloudflare R2, S3/Backblaze/Wasabi, or Supabase Storage keys in Render Environment.',
+        });
+      }
+      if (!result.ok) {
+        return sendJson(res, 502, result);
+      }
+      audit(user.id, 'db_snapshot_uploaded', 'backup', result.key, { provider: result.provider, bytes: result.bytes }, ip);
+      return sendJson(res, 200, result);
     }
 
     // 24b. Payments Config (Safe public UPI + Razorpay status) & Razorpay Order/Verify

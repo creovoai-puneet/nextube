@@ -386,3 +386,30 @@ test('14. Payments config returns safe status and Razorpay order requires auth +
   assert.equal(noKeys.status, 503);
   assert.equal((await noKeys.json()).awaitingProvider, true);
 });
+
+test('15. Multi-cloud storage status and DB snapshot backup require admin and report all providers', async () => {
+  const unauthStatus = await fetch(`${BASE}/api/admin/storage/status`);
+  assert.equal(unauthStatus.status, 403);
+
+  const statusRes = await fetch(`${BASE}/api/admin/storage/status`, {
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  });
+  assert.equal(statusRes.status, 200);
+  const statusData = await statusRes.json();
+  assert.equal(statusData.activeProvider, 'local');
+  assert.equal(statusData.cloudConfigured, false);
+  assert.ok(statusData.providers.r2);
+  assert.ok(statusData.providers.s3);
+  assert.ok(statusData.providers.supabase);
+  assert.ok(statusData.providers.local);
+
+  const unauthBackup = await fetch(`${BASE}/api/admin/backup/snapshot`, { method: 'POST' });
+  assert.equal(unauthBackup.status, 403);
+
+  const backupRes = await fetch(`${BASE}/api/admin/backup/snapshot`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  });
+  assert.equal(backupRes.status, 503);
+  assert.equal((await backupRes.json()).awaitingProvider, true);
+});
