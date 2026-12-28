@@ -1719,6 +1719,39 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+function autoBootstrapOwnerFromEnv() {
+  const email = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
+  const password = process.env.OWNER_PASSWORD || '';
+  if (!email || !email.includes('@') || password.length < 8) return;
+  const existingOwner = db.prepare("SELECT user_id FROM admin_users WHERE admin_role = 'super_admin' LIMIT 1").get();
+  if (existingOwner) return;
+  const existingUser = db.prepare('SELECT id FROM users WHERE email = ? LIMIT 1').get(email);
+  if (existingUser) return;
+
+  const displayName = (process.env.OWNER_DISPLAY_NAME || 'NEXTUBE Owner').trim();
+  const handle = sanitizeHandle(process.env.OWNER_USERNAME || email.split('@')[0]);
+  const userId = uid('usr');
+  const channelId = uid('chn');
+  db.prepare(
+    'INSERT INTO users (id, email, password_hash, display_name, username, role, country, language, is_verified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)',
+  ).run(userId, email, hashPassword(password), displayName, handle, 'super_admin', 'IN', 'en');
+  db.prepare(
+    'INSERT INTO admin_users (user_id, admin_role, permissions_json, granted_by) VALUES (?, ?, ?, ?)',
+  ).run(userId, 'super_admin', '["*"]', 'env_bootstrap');
+  db.prepare(
+    'INSERT INTO creator_profiles (user_id, verified_badge, verification_status) VALUES (?, 1, ?)',
+  ).run(userId, 'verified');
+  db.prepare(
+    'INSERT INTO channels (id, owner_user_id, handle, name, description, country, language, is_verified) VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
+  ).run(channelId, userId, handle, `${displayName} Official`, 'Official NEXTUBE Owner Channel', 'IN', 'en');
+  db.prepare('INSERT INTO creator_balances (creator_user_id) VALUES (?)').run(userId);
+  db.prepare('INSERT INTO playlists (id, user_id, title, is_system, system_type) VALUES (?, ?, ?, 1, ?)').run(uid('pll'), userId, 'Watch Later', 'watch_later');
+  audit(userId, 'owner_env_bootstrap', 'user', userId, { email }, 'system');
+  console.log(`Auto-bootstrapped Owner Super Admin from env (${handle})`);
+}
+
+autoBootstrapOwnerFromEnv();
+
 server.listen(PORT, HOST, () => {
   console.log(`NEXTUBE API listening on http://${HOST}:${PORT} (paidServicesEnabled=${ENABLE_PAID_SERVICES})`);
 });

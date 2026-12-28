@@ -26,6 +26,15 @@ services:
         generateValue: true
       - key: PAYMENT_WEBHOOK_SECRET
         generateValue: true
+      # Optional: Set these in Render Dashboard so your Owner account auto-restores after free-tier restarts:
+      - key: OWNER_EMAIL
+        sync: false
+      - key: OWNER_PASSWORD
+        sync: false
+      - key: OWNER_DISPLAY_NAME
+        sync: false
+      - key: OWNER_USERNAME
+        sync: false
       # Enabled per user request; real provider API keys below must still be set in Render Dashboard:
       - key: ENABLE_PAID_SERVICES
         value: "true"
