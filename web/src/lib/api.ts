@@ -21,11 +21,16 @@ export function normalizeApiBase(raw: string): string {
   return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
 }
 
+const DEFAULT_PROD_API_URL = 'https://nextube-api.onrender.com';
+
 export function getConfiguredApiUrl(): string {
   const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(API_URL_KEY) || '' : '';
   if (saved.trim()) return normalizeApiBase(saved);
   const envBase = (import.meta.env?.VITE_API_BASE || '').trim();
   if (envBase) return normalizeApiBase(envBase);
+  if (typeof window !== 'undefined' && window.location.hostname.endsWith('.github.io')) {
+    return normalizeApiBase(DEFAULT_PROD_API_URL);
+  }
   return '';
 }
 
