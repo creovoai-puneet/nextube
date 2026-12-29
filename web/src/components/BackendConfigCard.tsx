@@ -68,7 +68,9 @@ export function BackendConfigCard({
         </span>
       </div>
       <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>
-        GitHub Pages hosts the frontend only and rejects Sign In / POST requests (HTTP 405). Connect a deployed NEXTUBE backend (e.g. Cloudflare Worker or local <code>http://127.0.0.1:8787</code>) to enable accounts, uploads, and live feeds.
+        {backendOnline
+          ? 'Connected to live NEXTUBE backend API — Sign In, uploads, and live feeds are enabled.'
+          : <>GitHub Pages hosts the frontend only and rejects Sign In / POST requests (HTTP 405). Connect a deployed NEXTUBE backend (e.g. Cloudflare Worker or local <code>http://127.0.0.1:8787</code>) to enable accounts, uploads, and live feeds.</>}
       </p>
       {msg && <div className="alert ok">{msg}</div>}
       {err && <div className="alert error">{err}</div>}
