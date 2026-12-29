@@ -199,7 +199,6 @@ function parseRawBody(req: http.IncomingMessage): Promise<Buffer> {
 function sendJson(res: http.ServerResponse, status: number, data: unknown) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-Nextube-Signature',
     'X-Content-Type-Options': 'nosniff',
@@ -527,9 +526,12 @@ function checkRateLimit(ip: string, limit = 180): boolean {
 }
 
 const server = http.createServer(async (req, res) => {
+  const allowedOrigin = resolveCorsOrigin(req);
+  res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+  if (allowedOrigin !== '*') res.setHeader('Vary', 'Origin');
+
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
-      'Access-Control-Allow-Origin': resolveCorsOrigin(req),
       'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-Nextube-Signature',
     });
@@ -868,14 +870,17 @@ const server = http.createServer(async (req, res) => {
       const range = req.headers.range;
       if (range) {
         const [startStr, endStr] = range.replace(/bytes=/, '').split('-');
-        const start = Math.max(0, Number(startStr || 0));
+        const start = startStr ? Number(startStr) : 0;
         const end = endStr ? Math.min(total - 1, Number(endStr)) : Math.min(total - 1, start + 1024 * 1024 - 1);
+        if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= total || end < start) {
+          res.writeHead(416, { 'Content-Range': `bytes */${total}` });
+          return res.end();
+        }
         res.writeHead(206, {
           'Content-Range': `bytes ${start}-${end}/${total}`,
           'Accept-Ranges': 'bytes',
           'Content-Length': end - start + 1,
           'Content-Type': video.mime_type || 'video/mp4',
-          'Access-Control-Allow-Origin': '*',
         });
         return fs.createReadStream(video.file_path, { start, end }).pipe(res);
       }
@@ -883,7 +888,6 @@ const server = http.createServer(async (req, res) => {
         'Content-Length': total,
         'Content-Type': video.mime_type || 'video/mp4',
         'Accept-Ranges': 'bytes',
-        'Access-Control-Allow-Origin': '*',
       });
       return fs.createReadStream(video.file_path).pipe(res);
     }

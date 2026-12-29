@@ -8,4 +8,5 @@ backend/uploads/
 *.sqlite-wal
 *.keystore
 *.jks
+*.tsbuildinfo
 .DS_Store
