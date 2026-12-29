@@ -160,6 +160,8 @@ export default function App() {
             className="brand-logo"
             src={theme === 'dark' ? './brand/logo-dark.svg' : './brand/logo-light.svg'}
             alt="NEXTUBE"
+            width={120}
+            height={32}
             onClick={() => nav('home')}
           />
         </div>
@@ -201,6 +203,8 @@ export default function App() {
               className="brand-logo"
               src={theme === 'dark' ? './brand/logo-dark.svg' : './brand/logo-light.svg'}
               alt="NEXTUBE"
+              width={120}
+              height={32}
               onClick={() => nav('home')}
             />
             <button className="icon-btn" onClick={() => setSidebarOpen(false)} aria-label={t.closeMenu}>
@@ -229,7 +233,7 @@ export default function App() {
             <>
               {route === 'home' && (
                 <div className="hero-banner">
-                  <img src="./brand/hero-banner.jpg" alt="NEXTUBE Hero" />
+                  <img src="./brand/hero-banner.webp" alt="NEXTUBE Hero" width={800} height={409} fetchPriority="high" />
                   <div className="hero-overlay">
                     <h1>{t.heroTitle}</h1>
                     <p>{t.heroSub}</p>
@@ -253,7 +257,7 @@ export default function App() {
               </div>
               {videos.length === 0 ? (
                 <div className="empty-box">
-                  <img src={emptyStateSrc} alt="Empty feed" />
+                  <img src={emptyStateSrc} alt="Empty feed" width={160} height={120} />
                   <p>{!backendOnline && isStaticPreviewHost() ? t.staticFeedNote : t.emptyFeed}</p>
                 </div>
               ) : (
