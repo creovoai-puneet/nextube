@@ -70,7 +70,7 @@ export function InviteCreatorsPage({ user, lang }: { user: any; lang: Lang }) {
   const inviteUrl = useMemo(() => {
     const base = typeof window !== 'undefined'
       ? `${window.location.origin}${window.location.pathname}`
-      : 'https://creovoai-puneet.github.io/nextube/';
+      : 'https://nextube.cloud.run/';
     return `${base}?ref=${encodeURIComponent(cleanCode)}`;
   }, [cleanCode]);
 

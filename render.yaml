@@ -19,7 +19,7 @@ services:
       - key: DB_PATH
         value: /app/backend/data/nextube.sqlite
       - key: PUBLIC_WEB_URL
-        value: https://creovoai-puneet.github.io/nextube/
+        value: https://nextube.cloud.run/
       - key: CORS_ORIGIN
         value: https://creovoai-puneet.github.io,http://127.0.0.1:5173,http://localhost:5173
       - key: JWT_SECRET

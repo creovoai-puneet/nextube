@@ -251,7 +251,7 @@ const INVITE_TEMPLATES: Record<string, { subject: string; body: (name: string, r
   },
 };
 
-const PUBLIC_WEB_URL = (process.env.PUBLIC_WEB_URL || 'https://creovoai-puneet.github.io/nextube/').replace(/\/+$/, '');
+const PUBLIC_WEB_URL = (process.env.PUBLIC_WEB_URL || 'https://nextube.cloud.run/').replace(/\/+$/, '');
 const EMAIL_PROVIDER = (process.env.EMAIL_PROVIDER || 'resend').toLowerCase();
 
 function getProviderReadiness() {
