@@ -1,0 +1,15 @@
+.git/
+.env*
+src/
+*.ts
+*.tsx
+*.tsbuildinfo
+*.map
+node_modules/.cache/
+.cache/
+.turbo/
+coverage/
+!dist/
+!server.mjs
+!package.json
+!node_modules/

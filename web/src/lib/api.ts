@@ -28,8 +28,11 @@ export function getConfiguredApiUrl(): string {
   if (saved.trim()) return normalizeApiBase(saved);
   const envBase = (import.meta.env?.VITE_API_BASE || '').trim();
   if (envBase) return normalizeApiBase(envBase);
-  if (typeof window !== 'undefined' && window.location.hostname.endsWith('.github.io')) {
-    return normalizeApiBase(DEFAULT_PROD_API_URL);
+  if (typeof window !== 'undefined') {
+    const h = window.location.hostname;
+    if (h.endsWith('.github.io') || h.endsWith('.cloud.run') || h.endsWith('.run.app')) {
+      return normalizeApiBase(DEFAULT_PROD_API_URL);
+    }
   }
   return '';
 }
