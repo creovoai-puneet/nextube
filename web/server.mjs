@@ -22,8 +22,42 @@ const MIME = {
   '.xml': 'application/xml; charset=utf-8',
 };
 
-const server = http.createServer((req, res) => {
-  const rawPath = decodeURIComponent((req.url || '/').split('?')[0]);
+const UPSTREAM_API = (process.env.NEXTUBE_UPSTREAM_API || 'https://nextube-api.onrender.com').replace(/\/+$/, '');
+
+const server = http.createServer(async (req, res) => {
+  const rawUrl = req.url || '/';
+  const rawPath = decodeURIComponent(rawUrl.split('?')[0]);
+
+  if (rawPath === '/api' || rawPath.startsWith('/api/')) {
+    try {
+      const targetUrl = `${UPSTREAM_API}${rawUrl}`;
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const body = chunks.length ? Buffer.concat(chunks) : undefined;
+      const fwdHeaders = {};
+      for (const [k, v] of Object.entries(req.headers)) {
+        if (!v || k === 'host' || k === 'connection' || k === 'content-length') continue;
+        fwdHeaders[k] = Array.isArray(v) ? v.join(', ') : v;
+      }
+      const upstream = await fetch(targetUrl, {
+        method: req.method || 'GET',
+        headers: fwdHeaders,
+        body: req.method === 'GET' || req.method === 'HEAD' ? undefined : body,
+      });
+      const outHeaders = {};
+      upstream.headers.forEach((v, k) => {
+        if (k !== 'content-encoding' && k !== 'transfer-encoding') outHeaders[k] = v;
+      });
+      res.writeHead(upstream.status, outHeaders);
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      res.end(buf);
+    } catch (err) {
+      res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'Upstream API unreachable', detail: String(err?.message || err) }));
+    }
+    return;
+  }
+
   const safeRel = path.normalize(rawPath).replace(/^(\.\.[/\\])+/, '');
   let filePath = path.join(DIST_DIR, safeRel === '/' ? 'index.html' : safeRel);
 

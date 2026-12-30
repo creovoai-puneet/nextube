@@ -30,7 +30,10 @@ export function getConfiguredApiUrl(): string {
   if (envBase) return normalizeApiBase(envBase);
   if (typeof window !== 'undefined') {
     const h = window.location.hostname;
-    if (h.endsWith('.github.io') || h.endsWith('.cloud.run') || h.endsWith('.run.app')) {
+    if (h.endsWith('.cloud.run') || h.endsWith('.run.app')) {
+      return '/api';
+    }
+    if (h.endsWith('.github.io')) {
       return normalizeApiBase(DEFAULT_PROD_API_URL);
     }
   }
