@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://creovoai-puneet.github.io/nextube/sitemap.xml
+Sitemap: https://nextube.cloud.run/sitemap.xml
