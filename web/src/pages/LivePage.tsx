@@ -97,9 +97,22 @@ export function LivePage({ user, backendOnline, onRequireAuth }: LivePageProps) 
   const [err, setErr] = useState('');
   const [selectedStream, setSelectedStream] = useState<any>(null);
 
-  // Instant ₹0 Live Embed Player (YouTube Live / Twitch / HLS)
-  const [quickUrl, setQuickUrl] = useState('');
-  const [activeEmbed, setActiveEmbed] = useState<ParsedEmbed>(null);
+  // Instant ₹0 Live Embed Player (YouTube Live / Twitch / HLS) with ?live= deep-link support
+  const [quickUrl, setQuickUrl] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('live') || '';
+  });
+  const [activeEmbed, setActiveEmbed] = useState<ParsedEmbed>(() => {
+    if (typeof window === 'undefined') return null;
+    const initial = new URLSearchParams(window.location.search).get('live') || '';
+    return initial ? parseLiveEmbedUrl(initial) : null;
+  });
+  const [reactions, setReactions] = useState<{ fire: number; heart: number; clap: number; rocket: number }>({
+    fire: 0,
+    heart: 0,
+    clap: 0,
+    rocket: 0,
+  });
 
   // Browser Studio (Camera / Screen + Local Recording)
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -358,10 +371,47 @@ export function LivePage({ user, backendOnline, onRequireAuth }: LivePageProps) 
         </form>
         {activeEmbed && (
           <div style={{ marginTop: 14 }}>
-            <div style={{ marginBottom: 8 }}>
-              <span className="badge red">● LIVE EMBED</span> <strong>{activeEmbed.label}</strong>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+              <div>
+                <span className="badge red">● LIVE EMBED</span> <strong>{activeEmbed.label}</strong>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    const shareUrl = `${window.location.origin}/?live=${encodeURIComponent(quickUrl.trim())}`;
+                    copyText(shareUrl, 'Shareable NEXTUBE Live Link');
+                  }}
+                >
+                  <Copy size={12} /> Copy Live Link
+                </button>
+                <a
+                  className="btn btn-sm"
+                  href={`https://wa.me/?text=${encodeURIComponent(`Watch live on NEXTUBE: ${window.location.origin}/?live=${encodeURIComponent(quickUrl.trim())}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  WhatsApp
+                </a>
+                <a
+                  className="btn btn-sm"
+                  href={`https://t.me/share/url?url=${encodeURIComponent(`${window.location.origin}/?live=${encodeURIComponent(quickUrl.trim())}`)}&text=${encodeURIComponent('Watch live on NEXTUBE!')}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Telegram
+                </a>
+              </div>
             </div>
             {renderEmbedPlayer(activeEmbed)}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
+              <button type="button" className="chip" onClick={() => setReactions((r) => ({ ...r, fire: r.fire + 1 }))}>🔥 {reactions.fire}</button>
+              <button type="button" className="chip" onClick={() => setReactions((r) => ({ ...r, heart: r.heart + 1 }))}>❤️ {reactions.heart}</button>
+              <button type="button" className="chip" onClick={() => setReactions((r) => ({ ...r, clap: r.clap + 1 }))}>👏 {reactions.clap}</button>
+              <button type="button" className="chip" onClick={() => setReactions((r) => ({ ...r, rocket: r.rocket + 1 }))}>🚀 {reactions.rocket}</button>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Session reactions</span>
+            </div>
           </div>
         )}
       </div>

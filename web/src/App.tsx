@@ -55,8 +55,13 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('ref')) {
-      setRoute('auth');
+    if (typeof window !== 'undefined') {
+      const qs = new URLSearchParams(window.location.search);
+      if (qs.get('ref')) {
+        setRoute('auth');
+      } else if (qs.get('live')) {
+        setRoute('live');
+      }
     }
   }, []);
 
@@ -323,6 +328,16 @@ export default function App() {
           {route === 'about' && <AboutPage />}
           {route === 'contact' && <ContactUnsubscribePage />}
           {route === 'legal' && <LegalPage />}
+          <footer style={{ marginTop: 32, paddingTop: 16, borderTop: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 12, color: 'var(--text-muted)' }}>
+            <span>Discover NEXTUBE:</span>
+            <a href="/youtube-alternative.html">YouTube Alternative</a>
+            <a href="/creators.html">For Creators</a>
+            <a href="/shorts.html">Shorts</a>
+            <a href="/live-streaming.html">Live Streaming</a>
+            <a href="/monetization.html">Monetization</a>
+            <a href="/india-creators.html">India Creators</a>
+            <a href="/sitemap.xml">Sitemap</a>
+          </footer>
         </main>
       </div>
     </div>
