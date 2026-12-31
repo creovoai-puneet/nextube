@@ -1,0 +1,370 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Radio, Video, VideoOff, Mic, MicOff, Monitor, Square, Circle, Copy, Download, RefreshCw } from 'lucide-react';
+import { api } from '../lib/api';
+
+interface LivePageProps {
+  user: any;
+  backendOnline: boolean;
+  onRequireAuth: () => void;
+}
+
+const CATEGORIES = ['Technology', 'Gaming', 'Music', 'Education', 'News', 'Sports', 'General'];
+
+export function LivePage({ user, backendOnline, onRequireAuth }: LivePageProps) {
+  const [streams, setStreams] = useState<any[]>([]);
+  const [myStreams, setMyStreams] = useState<any[]>([]);
+  const [provider, setProvider] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [category, setCategory] = useState('Technology');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const [selectedStream, setSelectedStream] = useState<any>(null);
+
+  // Browser Studio (Camera / Screen + Local Recording)
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const [studioMode, setStudioMode] = useState<'idle' | 'camera' | 'screen'>('idle');
+  const [micOn, setMicOn] = useState(true);
+  const [camOn, setCamOn] = useState(true);
+  const [recording, setRecording] = useState(false);
+  const [recordedUrl, setRecordedUrl] = useState('');
+
+  const loadStreams = useCallback(async () => {
+    if (!backendOnline) {
+      setStreams([]);
+      setMyStreams([]);
+      return;
+    }
+    setLoading(true);
+    try {
+      const pub = await api('/live').catch(() => ({ streams: [] }));
+      setStreams(pub.streams || []);
+      setProvider(pub.provider || null);
+      if (user) {
+        const mine = await api('/live/mine').catch(() => ({ streams: [] }));
+        setMyStreams(mine.streams || []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [backendOnline, user]);
+
+  useEffect(() => {
+    loadStreams();
+  }, [loadStreams]);
+
+  useEffect(() => {
+    return () => {
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((tr) => tr.stop());
+      }
+      if (recordedUrl) URL.revokeObjectURL(recordedUrl);
+    };
+  }, [recordedUrl]);
+
+  const stopPreview = () => {
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+      recorderRef.current.stop();
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((tr) => tr.stop());
+      mediaStreamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setRecording(false);
+    setStudioMode('idle');
+  };
+
+  const startCamera = async () => {
+    setErr('');
+    try {
+      stopPreview();
+      const ms = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      mediaStreamRef.current = ms;
+      if (videoRef.current) {
+        videoRef.current.srcObject = ms;
+        await videoRef.current.play().catch(() => {});
+      }
+      setCamOn(true);
+      setMicOn(true);
+      setStudioMode('camera');
+    } catch (e: any) {
+      setErr(e?.message || 'Camera/Microphone permission denied or unavailable in this browser.');
+    }
+  };
+
+  const startScreen = async () => {
+    setErr('');
+    try {
+      stopPreview();
+      const ms = await (navigator.mediaDevices as any).getDisplayMedia({ video: true, audio: true });
+      mediaStreamRef.current = ms;
+      if (videoRef.current) {
+        videoRef.current.srcObject = ms;
+        await videoRef.current.play().catch(() => {});
+      }
+      setStudioMode('screen');
+    } catch (e: any) {
+      setErr(e?.message || 'Screen share cancelled or unsupported in this browser.');
+    }
+  };
+
+  const toggleMic = () => {
+    if (!mediaStreamRef.current) return;
+    const next = !micOn;
+    mediaStreamRef.current.getAudioTracks().forEach((tr) => { tr.enabled = next; });
+    setMicOn(next);
+  };
+
+  const toggleCam = () => {
+    if (!mediaStreamRef.current) return;
+    const next = !camOn;
+    mediaStreamRef.current.getVideoTracks().forEach((tr) => { tr.enabled = next; });
+    setCamOn(next);
+  };
+
+  const toggleRecording = () => {
+    if (!mediaStreamRef.current) return;
+    if (recording && recorderRef.current) {
+      recorderRef.current.stop();
+      setRecording(false);
+      return;
+    }
+    try {
+      chunksRef.current = [];
+      const mr = new MediaRecorder(mediaStreamRef.current);
+      mr.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+      mr.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: 'video/webm' });
+        if (recordedUrl) URL.revokeObjectURL(recordedUrl);
+        setRecordedUrl(URL.createObjectURL(blob));
+      };
+      mr.start();
+      recorderRef.current = mr;
+      setRecording(true);
+    } catch (e: any) {
+      setErr(e?.message || 'Browser recording is not supported on this device.');
+    }
+  };
+
+  const createStream = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) { onRequireAuth(); return; }
+    if (!title.trim()) return;
+    setErr(''); setMsg(''); setBusy(true);
+    try {
+      const r = await api('/live/create', {
+        method: 'POST',
+        body: JSON.stringify({ title: title.trim(), description: description.trim(), category }),
+      });
+      setTitle('');
+      setDescription('');
+      setMsg(
+        r.rtmpIngestUrl
+          ? `Stream created! Copy your Stream Key into OBS/Streamlabs and press Go Live.`
+          : `Stream scheduled (${r.id}). Stream key generated — set LIVE_RTMP_INGEST_URL & LIVE_HLS_BASE_URL on your backend for OBS/HLS broadcast, or record locally below.`,
+      );
+      await loadStreams();
+    } catch (e: any) {
+      setErr(e?.message || 'Could not create live stream.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updateStreamStatus = async (id: string, action: 'start' | 'end') => {
+    setErr(''); setMsg('');
+    try {
+      await api(`/live/${id}/${action}`, { method: 'POST' });
+      setMsg(action === 'start' ? 'Stream is now marked LIVE.' : 'Stream ended.');
+      await loadStreams();
+    } catch (e: any) {
+      setErr(e?.message || 'Could not update stream status.');
+    }
+  };
+
+  const copyText = (val: string, label: string) => {
+    navigator.clipboard?.writeText(val).then(() => setMsg(`${label} copied!`)).catch(() => {});
+  };
+
+  return (
+    <div style={{ display: 'grid', gap: 18 }}>
+      <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <h2 style={{ margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Radio size={22} color="#E50914" /> NEXTUBE Live Streaming
+          </h2>
+          <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 14 }}>
+            Watch live creator broadcasts, test your Camera/Screen Studio, record sessions, or stream via OBS RTMP.
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span className={`badge ${provider?.configured ? 'ok' : 'warn'}`}>
+            RTMP/HLS: {provider?.configured ? 'Configured' : 'Browser Studio Ready (RTMP optional)'}
+          </span>
+          <button className="btn btn-sm" onClick={loadStreams} disabled={loading}>
+            <RefreshCw size={14} /> Refresh
+          </button>
+        </div>
+      </div>
+
+      {err && <div className="alert error">{err}</div>}
+      {msg && <div className="alert ok">{msg}</div>}
+
+      {/* Live & Scheduled Directory */}
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Live &amp; Scheduled Streams ({streams.length})</h3>
+        {selectedStream && (
+          <div style={{ marginBottom: 16, padding: 14, border: '1px solid var(--border)', borderRadius: 12, background: '#09090b' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <div>
+                <span className={`badge ${selectedStream.status === 'live' ? 'red' : 'warn'}`}>{selectedStream.status.toUpperCase()}</span>{' '}
+                <strong>{selectedStream.title}</strong>
+              </div>
+              <button className="btn btn-sm" onClick={() => setSelectedStream(null)}>Close Player</button>
+            </div>
+            {selectedStream.hls_playback_url ? (
+              <video controls playsInline autoPlay src={selectedStream.hls_playback_url} style={{ width: '100%', maxHeight: 420, borderRadius: 10, background: '#000' }} />
+            ) : (
+              <div className="alert warn" style={{ margin: 0 }}>
+                Stream is listed as <strong>{selectedStream.status}</strong>, but no HLS playback URL is configured on the backend yet (<code>LIVE_HLS_BASE_URL</code>).
+              </div>
+            )}
+          </div>
+        )}
+        {streams.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)', margin: 0 }}>
+            No creators are streaming right now (zero fake streams policy). Start the first live broadcast below!
+          </p>
+        ) : (
+          <div className="video-grid">
+            {streams.map((s) => (
+              <div key={s.id} className="card" style={{ marginBottom: 0, cursor: 'pointer' }} onClick={() => setSelectedStream(s)}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <span className={`badge ${s.status === 'live' ? 'red' : 'warn'}`}>{s.status === 'live' ? '● LIVE' : 'SCHEDULED'}</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{s.category || 'General'}</span>
+                </div>
+                <h4 style={{ margin: '0 0 6px' }}>{s.title}</h4>
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
+                  {s.channel_name || 'Creator'} • {s.viewer_count || 0} viewers
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Browser Camera & Screen Live Studio */}
+      <div className="two-col" style={{ alignItems: 'start' }}>
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Browser Camera &amp; Screen Studio (₹0 Free)</h3>
+          <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 0 }}>
+            Preview your webcam or screen directly in the browser and record a WebM replay to upload to NEXTUBE.
+          </p>
+          <div style={{ background: '#09090b', borderRadius: 12, overflow: 'hidden', aspectRatio: '16 / 9', border: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
+            <video ref={videoRef} muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', display: studioMode === 'idle' ? 'none' : 'block' }} />
+            {studioMode === 'idle' && (
+              <span style={{ color: 'var(--text-muted)', fontSize: 14 }}>Click Start Camera or Share Screen to open studio</span>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn btn-primary btn-sm" onClick={startCamera}><Video size={14} /> Start Camera</button>
+            <button className="btn btn-sm" onClick={startScreen}><Monitor size={14} /> Share Screen</button>
+            {studioMode !== 'idle' && (
+              <>
+                <button className="btn btn-sm" onClick={toggleMic}>{micOn ? <Mic size={14} /> : <MicOff size={14} />} {micOn ? 'Mute' : 'Unmute'}</button>
+                {studioMode === 'camera' && (
+                  <button className="btn btn-sm" onClick={toggleCam}>{camOn ? <Video size={14} /> : <VideoOff size={14} />} {camOn ? 'Cam Off' : 'Cam On'}</button>
+                )}
+                <button className={`btn btn-sm ${recording ? 'btn-primary' : ''}`} onClick={toggleRecording}>
+                  {recording ? <Square size={14} /> : <Circle size={14} />} {recording ? 'Stop Recording' : 'Record Session'}
+                </button>
+                <button className="btn btn-sm" onClick={stopPreview}>Stop Studio</button>
+              </>
+            )}
+          </div>
+          {recordedUrl && (
+            <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <a className="btn btn-primary btn-sm" href={recordedUrl} download={`nextube-live-${Date.now()}.webm`}>
+                <Download size={14} /> Download Recorded Video (.webm)
+              </a>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Upload this recording in Creator Studio!</span>
+            </div>
+          )}
+        </div>
+
+        {/* Create / Manage RTMP Live Stream */}
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Go Live / Schedule Broadcast (OBS / Streamlabs)</h3>
+          {!user ? (
+            <div>
+              <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>Sign in as a creator to generate your personal RTMP Stream Key and manage broadcasts.</p>
+              <button className="btn btn-primary" onClick={onRequireAuth}>Sign In to Go Live</button>
+            </div>
+          ) : (
+            <>
+              <form className="form-grid" onSubmit={createStream}>
+                <div className="field">
+                  <label>Broadcast Title</label>
+                  <input required placeholder="e.g., Live Q&A with Creators" value={title} onChange={(e) => setTitle(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label>Category</label>
+                  <select value={category} onChange={(e) => setCategory(e.target.value)}>
+                    {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Description (optional)</label>
+                  <input placeholder="What will you stream today?" value={description} onChange={(e) => setDescription(e.target.value)} />
+                </div>
+                <button className="btn btn-primary" type="submit" disabled={busy || !backendOnline}>
+                  {busy ? 'Creating...' : 'Create Live Stream & Key'}
+                </button>
+              </form>
+
+              {myStreams.length > 0 && (
+                <div style={{ marginTop: 18 }}>
+                  <h4>My Streams ({myStreams.length})</h4>
+                  <div style={{ display: 'grid', gap: 10 }}>
+                    {myStreams.map((s) => (
+                      <div key={s.id} style={{ padding: 12, border: '1px solid var(--border)', borderRadius: 10 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                          <strong>{s.title}</strong>
+                          <span className={`badge ${s.status === 'live' ? 'red' : s.status === 'ended' ? 'ok' : 'warn'}`}>{s.status}</span>
+                        </div>
+                        {s.stream_key && (
+                          <div style={{ fontSize: 12, marginTop: 6, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span>Key: <code>{s.stream_key}</code></span>
+                            <button className="btn btn-sm" type="button" onClick={() => copyText(s.stream_key, 'Stream Key')}><Copy size={12} /> Copy</button>
+                          </div>
+                        )}
+                        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                          {s.status !== 'live' && (
+                            <button className="btn btn-primary btn-sm" type="button" onClick={() => updateStreamStatus(s.id, 'start')}>Mark LIVE</button>
+                          )}
+                          {s.status === 'live' && (
+                            <button className="btn btn-sm" type="button" onClick={() => updateStreamStatus(s.id, 'end')}>End Stream</button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

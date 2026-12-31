@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Home, Flame, Film, Library, Video, Megaphone, Crown, ShieldCheck,
+  Home, Flame, Film, Radio, Library, Video, Megaphone, Crown, ShieldCheck,
   Info, Mail, FileText, Search, Sun, Moon, Menu, X, Globe, LogOut, UserCheck, Share2,
 } from 'lucide-react';
 import { api, getToken, isStaticPreviewHost, setToken } from './lib/api';
@@ -8,6 +8,7 @@ import { DICT, type Lang } from './i18n/strings';
 import { VideoCard } from './components/VideoCard';
 import { WatchPage } from './pages/WatchPage';
 import { ShortsPage } from './pages/ShortsPage';
+import { LivePage } from './pages/LivePage';
 import { AuthPage } from './pages/AuthPage';
 import { CreatorStudioPage } from './pages/CreatorStudioPage';
 import { AdminPage } from './pages/AdminPage';
@@ -15,7 +16,7 @@ import { InviteCreatorsPage } from './pages/InviteCreatorsPage';
 import { AdvertiserPage, PremiumPage, AboutPage, ContactUnsubscribePage, LegalPage } from './pages/InfoAndLegalPages';
 
 type Route =
-  | 'home' | 'trending' | 'shorts' | 'library' | 'studio'
+  | 'home' | 'trending' | 'shorts' | 'live' | 'library' | 'studio'
   | 'advertiser' | 'premium' | 'admin' | 'invite' | 'auth' | 'watch' | 'channel'
   | 'about' | 'contact' | 'legal' | 'search';
 
@@ -136,6 +137,7 @@ export default function App() {
     { r: 'home', label: t.home, icon: Home },
     { r: 'trending', label: t.trending, icon: Flame },
     { r: 'shorts', label: t.shorts, icon: Film },
+    { r: 'live', label: 'Live', icon: Radio },
     { r: 'library', label: t.library, icon: Library },
     { r: 'studio', label: t.studio, icon: Video },
     { r: 'invite', label: t.invite, icon: Share2 },
@@ -240,6 +242,7 @@ export default function App() {
                     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                       <button className="btn btn-primary" onClick={() => nav(user ? 'studio' : 'auth')}>{t.joinCreator}</button>
                       <button className="btn" onClick={() => nav('shorts')}>{t.shorts}</button>
+                      <button className="btn" onClick={() => nav('live')}>● Live</button>
                     </div>
                   </div>
                 </div>
@@ -269,6 +272,7 @@ export default function App() {
           )}
 
           {route === 'shorts' && <ShortsPage onOpen={openVideo} theme={theme} lang={lang} backendOnline={backendOnline} />}
+          {route === 'live' && <LivePage user={user} backendOnline={backendOnline} onRequireAuth={() => nav('auth')} />}
           {route === 'watch' && activeVideoId && <WatchPage videoId={activeVideoId} user={user} onOpenChannel={openChannel} onRequireAuth={() => nav('auth')} />}
           {route === 'channel' && activeChannel && (
             <div>
