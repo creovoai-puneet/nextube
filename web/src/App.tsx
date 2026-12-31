@@ -339,6 +339,7 @@ export default function App() {
             <a href="/usa-creators.html">USA</a>
             <a href="/japan-creators.html">Japan (日本語)</a>
             <a href="/china-creators.html">Chinese (中文)</a>
+            <a href="/college-creators.html">College Students</a>
             <a href="/promote.html"><strong>Promote / Sponsor</strong></a>
             <a href="/sitemap.xml">Sitemap</a>
           </footer>
