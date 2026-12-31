@@ -48,6 +48,9 @@ export function AuthPage({
           method: 'POST',
           body: JSON.stringify({ ...form, accountType: mode, referralCode: referralCode || undefined }),
         });
+        try {
+          (window as any).OrganicEngine?.trackRegistration?.({ accountType: mode, referralCode: referralCode || undefined });
+        } catch {}
       }
       setToken(res.token);
       onSuccess();

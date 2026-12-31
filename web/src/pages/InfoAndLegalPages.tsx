@@ -137,6 +137,9 @@ export function PremiumPage() {
               }),
             });
             setRzpMsg(`Payment verified! NEXTUBE Premium is now active (ID: ${verified.paymentId}).`);
+            try {
+              (window as any).OrganicEngine?.trackPayingCustomer?.({ plan: plan.label, paymentId: verified?.paymentId });
+            } catch {}
           } catch (e: any) {
             setRzpErr(e?.message || 'Payment verification failed.');
           }
