@@ -78,7 +78,10 @@
       </div>
       <div class="card">
         <h3>Direct Founder Contact</h3>
-        <p>Email directly: <a href="mailto:puneettakkar293@gmail.com?subject=Promotion%20Inquiry%20-%20NEXTUBE"><strong>puneettakkar293@gmail.com</strong></a></p>
+        <p>
+          Email: <a href="mailto:puneettakkar293@gmail.com?subject=Promotion%20Inquiry%20-%20NEXTUBE"><strong>puneettakkar293@gmail.com</strong></a><br/>
+          WhatsApp / Call: <a href="https://wa.me/917009617669?text=Hi%20Puneet%2C%20I%20want%20to%20discuss%20a%20promotion%20on%20NEXTUBE." target="_blank" rel="noopener"><strong>+91 7009617669</strong></a>
+        </p>
       </div>
     </div>
 
@@ -121,6 +124,7 @@
           <textarea id="details" rows="4" placeholder="Tell us what you want to promote, timeline, and expected goals..."></textarea>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn" type="button" id="waBtn" style="background:#16a34a">Send on WhatsApp (+91 7009617669) →</button>
           <button class="btn" type="submit">Email Promotion Inquiry →</button>
           <button class="btn-ghost" type="button" id="copyBtn">Copy Inquiry Text</button>
         </div>
@@ -129,7 +133,8 @@
     </div>
   </main>
   <footer>
-    Direct Business Email: <a href="mailto:puneettakkar293@gmail.com">puneettakkar293@gmail.com</a> •
+    WhatsApp: <a href="https://wa.me/917009617669" target="_blank" rel="noopener">+91 7009617669</a> •
+    Email: <a href="mailto:puneettakkar293@gmail.com">puneettakkar293@gmail.com</a> •
     <a href="/">NEXTUBE Home</a> • <a href="/usa-creators.html">USA</a> • <a href="/japan-creators.html">Japan</a> • <a href="/china-creators.html">Chinese</a>
   </footer>
   <script>
@@ -148,6 +153,12 @@
         'Details: ' + (d || 'Please share available promotion slots.') + '\n';
       return { subject: subject, body: body };
     }
+    document.getElementById('waBtn').addEventListener('click', function() {
+      var q = buildInquiry();
+      var url = 'https://wa.me/917009617669?text=' + encodeURIComponent(q.subject + '\n\n' + q.body);
+      window.open(url, '_blank', 'noopener');
+      document.getElementById('statusMsg').textContent = 'Opening WhatsApp chat with +91 7009617669...';
+    });
     document.getElementById('promoForm').addEventListener('submit', function(e) {
       e.preventDefault();
       var q = buildInquiry();
@@ -156,8 +167,8 @@
     });
     document.getElementById('copyBtn').addEventListener('click', function() {
       var q = buildInquiry();
-      navigator.clipboard && navigator.clipboard.writeText('To: puneettakkar293@gmail.com\nSubject: ' + q.subject + '\n\n' + q.body)
-        .then(function(){ document.getElementById('statusMsg').textContent = 'Inquiry copied! Paste it into your email to puneettakkar293@gmail.com.'; });
+      navigator.clipboard && navigator.clipboard.writeText('WhatsApp: +91 7009617669\nTo: puneettakkar293@gmail.com\nSubject: ' + q.subject + '\n\n' + q.body)
+        .then(function(){ document.getElementById('statusMsg').textContent = 'Inquiry copied! Paste it into WhatsApp (+91 7009617669) or email.'; });
     });
   </script>
   <script async src="https://organic-customer-engine-1064525964177.asia-south1.run.app/sdk/organic-tracker.js" data-site="nextube" data-ga4="G-33KC1K6P61"></script>

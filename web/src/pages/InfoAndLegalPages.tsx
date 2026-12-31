@@ -272,10 +272,19 @@ export function ContactUnsubscribePage() {
           Want to promote your brand, app, channel, or event across <strong>NEXTUBE</strong>, <strong>Love Connect</strong>, and <strong>Bandhan Matrimony</strong> (India, USA, Japan &amp; Worldwide)?
         </p>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
-          <a className="btn btn-primary" href="mailto:puneettakkar293@gmail.com?subject=Promotion%20%26%20Sponsorship%20Inquiry">
-            Email for Promotion (puneettakkar293@gmail.com)
+          <a
+            className="btn btn-primary"
+            style={{ background: '#16a34a' }}
+            href="https://wa.me/917009617669?text=Hi%20Puneet%2C%20I%20want%20to%20discuss%20a%20promotion%20on%20NEXTUBE."
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            WhatsApp for Promotion (+91 7009617669)
           </a>
-          <a className="btn" href="/promote.html">Open Promotion Inquiry Form →</a>
+          <a className="btn btn-primary" href="mailto:puneettakkar293@gmail.com?subject=Promotion%20%26%20Sponsorship%20Inquiry">
+            Email (puneettakkar293@gmail.com)
+          </a>
+          <a className="btn" href="/promote.html">Open Promotion Form →</a>
         </div>
       </div>
       <div className="card">
