@@ -336,6 +336,9 @@ export default function App() {
             <a href="/live-streaming.html">Live Streaming</a>
             <a href="/monetization.html">Monetization</a>
             <a href="/india-creators.html">India Creators</a>
+            <a href="/usa-creators.html">USA</a>
+            <a href="/japan-creators.html">Japan (日本語)</a>
+            <a href="/china-creators.html">Chinese (中文)</a>
             <a href="/sitemap.xml">Sitemap</a>
           </footer>
         </main>
