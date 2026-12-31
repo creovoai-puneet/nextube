@@ -265,15 +265,29 @@ export function ContactUnsubscribePage() {
     }
   };
   return (
-    <div className="card">
-      <h2>Contact &amp; Unsubscribe</h2>
-      {msg && <div className="alert ok">{msg}</div>}
-      {err && <div className="alert error">{err}</div>}
-      <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Opt out of any future NEXTUBE creator recruitment invitations immediately.</p>
-      <form className="inline-form" onSubmit={submit} style={{ maxWidth: 460 }}>
-        <input className="text-input" required placeholder="Email or phone number" value={contact} onChange={(e) => setContact(e.target.value)} />
-        <button className="btn btn-primary" type="submit">Unsubscribe</button>
-      </form>
+    <div style={{ display: 'grid', gap: 16 }}>
+      <div className="card">
+        <h2>Promote &amp; Sponsor With Us</h2>
+        <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>
+          Want to promote your brand, app, channel, or event across <strong>NEXTUBE</strong>, <strong>Love Connect</strong>, and <strong>Bandhan Matrimony</strong> (India, USA, Japan &amp; Worldwide)?
+        </p>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
+          <a className="btn btn-primary" href="mailto:puneettakkar293@gmail.com?subject=Promotion%20%26%20Sponsorship%20Inquiry">
+            Email for Promotion (puneettakkar293@gmail.com)
+          </a>
+          <a className="btn" href="/promote.html">Open Promotion Inquiry Form →</a>
+        </div>
+      </div>
+      <div className="card">
+        <h2>Contact &amp; Unsubscribe</h2>
+        {msg && <div className="alert ok">{msg}</div>}
+        {err && <div className="alert error">{err}</div>}
+        <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Opt out of any future NEXTUBE creator recruitment invitations immediately.</p>
+        <form className="inline-form" onSubmit={submit} style={{ maxWidth: 460 }}>
+          <input className="text-input" required placeholder="Email or phone number" value={contact} onChange={(e) => setContact(e.target.value)} />
+          <button className="btn btn-primary" type="submit">Unsubscribe</button>
+        </form>
+      </div>
     </div>
   );
 }
